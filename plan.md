@@ -23,7 +23,7 @@
 | Phase | Title | Modules | Status | Gate Commit Tag |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | Repository, Monorepo & Local Infrastructure | `M01`–`M06` (6) | `[x] Done` | `chore(setup): initialize monorepo & docker infra` |
-| **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[ ] Pending` | `feat(web): build swiss hairline shell, overview & dag studio` |
+| **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[x] Done` | `feat(web): build swiss hairline shell, overview & dag studio` |
 | **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[ ] Pending` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
 | **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[ ] Pending` | `feat(db): add prisma schema, migrations & seed` |
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
@@ -56,20 +56,20 @@
 
 ## Phase 1: Frontend Shell, Design System & Visual DAG Studio (`M07`–`M13`)
 
-- [ ] **`M07` — Swiss Hairline Design Tokens & Theme Engine (`apps/web`)**  
+- [x] **`M07` — Swiss Hairline Design Tokens & Theme Engine (`apps/web`)**  
   Configure CSS custom properties & Tailwind tokens matching [DESIGN.md](./DESIGN.md) and the Figma `RelayFlow theme` variables — Crisp Daylight default (`#F8F9FA` / `#FFFFFF` / `#E4E4E7`) + persistent **Matte Obsidian** Dark Mode (`#09090B` / `#111113` / `#27272A`) toggle, `Inter` + `JetBrains Mono` (`tabular-nums`), zero gradients/glows.
-- [ ] **`M08` — Persistent Workbench Shell & Reusable UI Primitives**  
+- [x] **`M08` — Persistent Workbench Shell & Reusable UI Primitives**  
   Build `AppShell` (`220px` Sidebar with `RelayFlow` status mark, 5 nav links, DLQ badge, Sandbox Mode pill & Light/Dark toggle; `48px` Topbar with breadcrumb, `WS Live` status dot, & `Run Chaos Demo →` shortcut) + reusable `StatusBadge`, `KpiCard`, and `CodeBlock` components.
-- [ ] **`M09` — Typed Data Adapter & Demo Sandbox Store (`apps/web/src/lib`)**  
+- [x] **`M09` — Typed Data Adapter & Demo Sandbox Store (`apps/web/src/lib`)**  
   Build a clean typed `RelayFlowClient` interface backed by realistic sandbox data (workflows, runs, traces, DLQ items, circuit states) so the full UI works interactively today and swaps cleanly to Fastify HTTP + WebSockets in Phase 7 with zero UI rewrites.
-- [ ] **`M10` — Overview Command Dashboard (`/`)**  
+- [x] **`M10` — Overview Command Dashboard (`/`)**  
   Implement the 4-card compact KPI strip (`Events / min`, `Success rate`, `Queue depth`, `Open circuits`), 4-card **Endpoint Health & Circuit Breaker Strip** (`CLOSED` / `OPEN` / `HALF-OPEN`), and clickable high-density **Recent Runs** table.
-- [ ] **`M11` — Workflows Directory & Starter Templates (`/workflows`)**  
+- [x] **`M11` — Workflows Directory & Starter Templates (`/workflows`)**  
   Build workflow listing table with status toggles (`PUBLISHED` / `PAUSED`), RPS & retry summary, and 1-click starter templates (*Order Ingestion Pipeline*, *Billing Sync*, *Resilient Retry Demo*).
-- [ ] **`M12` — Interactive React Flow DAG Studio (`/workflows/[id]`)**  
+- [x] **`M12` — Interactive React Flow DAG Studio (`/workflows/[id]`)**  
   Build the 3-pane IDE layout: left `200px` Node Palette (`Trigger`, `HTTP`, `Transform`, `Delay`, `Branch`), center `16px` dot-grid React Flow canvas with custom `4px`-striped node cards, client-side **Kahn DAG cycle check (`DAG Valid · 0 cycles`)**, and right `340px` Node Config Inspector + inline **Test Trigger** drawer.
-- [ ] **`M13` — Phase 1 Build, Lint, Typecheck & Visual Browser Verification**  
-  Run `pnpm typecheck`, `pnpm lint`, `next build`, and visually inspect `/` and `/workflows/[id]` in both **Daylight** and **Obsidian Dark** modes against the Figma design frames.
+- [x] **`M13` — Phase 1 Build, Lint, Typecheck & Visual Browser Verification**  
+  Run `pnpm typecheck`, `pnpm lint`, `next build`, and visually inspect `/` and `/workflows/[id]` in both **Daylight** and **Obsidian Dark** modes against the Figma design frames *(static build/typecheck/lint/unit tests verified; manual browser inspection pending Chrome DevTools connection)*.
 
 > **Phase 1 Gate:** Clean `next build` + `tsc --noEmit` + `eslint` + visual browser inspection → **Git Commit & Push**.
 

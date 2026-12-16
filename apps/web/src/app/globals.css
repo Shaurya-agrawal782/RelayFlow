@@ -1,1 +1,112 @@
 @import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root,
+[data-theme="light"] {
+  --rf-canvas: #F8F9FA;
+  --rf-surface: #FFFFFF;
+  --rf-subtle: #F3F4F6;
+  --rf-line: #E4E4E7;
+  --rf-strong: #D4D4D8;
+  --rf-ink: #09090B;
+  --rf-secondary: #52525B;
+  --rf-muted: #71717A;
+  --rf-cobalt: #2563EB;
+  --rf-cobalt-hover: #1D4ED8;
+  --rf-active: #EFF6FF;
+  --rf-active-text: #1D4ED8;
+
+  --rf-green: #10B981;
+  --rf-green-text: #047857;
+  --rf-green-bg: #ECFDF5;
+  --rf-green-border: #A7F3D0;
+
+  --rf-amber: #F59E0B;
+  --rf-amber-text: #B45309;
+  --rf-amber-bg: #FFFBEB;
+  --rf-amber-border: #FDE68A;
+
+  --rf-red: #EF4444;
+  --rf-red-text: #B91C1C;
+  --rf-red-bg: #FEF2F2;
+  --rf-red-border: #FECACA;
+
+  --rf-grid-dot: #D4D4D8;
+  --rf-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --rf-font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --rf-canvas: #09090B;
+  --rf-surface: #111113;
+  --rf-subtle: #18181B;
+  --rf-line: #27272A;
+  --rf-strong: #3F3F46;
+  --rf-ink: #FAFAFA;
+  --rf-secondary: #A1A1AA;
+  --rf-muted: #71717A;
+  --rf-cobalt: #3B82F6;
+  --rf-cobalt-hover: #2563EB;
+  --rf-active: #172554;
+  --rf-active-text: #93C5FD;
+
+  --rf-green: #10B981;
+  --rf-green-text: #34D399;
+  --rf-green-bg: #0B291E;
+  --rf-green-border: #14532D;
+
+  --rf-amber: #F59E0B;
+  --rf-amber-text: #FBBF24;
+  --rf-amber-bg: #2B1D0B;
+  --rf-amber-border: #78350F;
+
+  --rf-red: #EF4444;
+  --rf-red-text: #F87171;
+  --rf-red-bg: #2A1215;
+  --rf-red-border: #7F1D1D;
+
+  --rf-grid-dot: #27272A;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--rf-canvas);
+  color: var(--rf-ink);
+  font-family: var(--rf-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-num {
+  font-family: var(--rf-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean React Flow overrides aligned with Swiss Hairline tokens */
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--rf-line) !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+  background: var(--rf-surface) !important;
+}
+
+.react-flow__controls-button {
+  background: var(--rf-surface) !important;
+  border-bottom: 1px solid var(--rf-line) !important;
+  color: var(--rf-secondary) !important;
+  fill: var(--rf-secondary) !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--rf-subtle) !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}

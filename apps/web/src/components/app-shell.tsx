@@ -1,0 +1,249 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Activity,
+  ArrowRight,
+  Box,
+  GitBranch,
+  Inbox,
+  LayoutGrid,
+  Moon,
+  Sun,
+  Zap,
+} from 'lucide-react';
+import { useTheme } from './theme-provider';
+import { useRelayFlowStore } from '@/lib/relayflow-store';
+
+interface AppShellProps {
+  breadcrumbs: { label: string; href?: string }[];
+  children: React.ReactNode;
+}
+
+export function AppShell({ breadcrumbs, children }: AppShellProps) {
+  const pathname = usePathname();
+  const { theme, setTheme } = useTheme();
+  const { dlqJobs } = useRelayFlowStore();
+
+  const navItems = [
+    { label: 'Overview', href: '/', icon: LayoutGrid, active: pathname === '/' },
+    {
+      label: 'Workflows',
+      href: '/workflows',
+      icon: GitBranch,
+      active: pathname.startsWith('/workflows'),
+    },
+    {
+      label: 'Live Runs',
+      href: '/runs',
+      icon: Activity,
+      active: pathname.startsWith('/runs'),
+    },
+    {
+      label: 'DLQ',
+      href: '/dlq',
+      icon: Inbox,
+      active: pathname.startsWith('/dlq'),
+      badge: dlqJobs.length,
+    },
+    {
+      label: 'Chaos Simulator',
+      href: '/simulator',
+      icon: Zap,
+      active: pathname.startsWith('/simulator'),
+    },
+  ];
+
+  return (
+    <div
+      className="flex min-h-screen w-full"
+      style={{ backgroundColor: 'var(--rf-canvas)', color: 'var(--rf-ink)' }}
+    >
+      {/* Fixed 220px Left Sidebar */}
+      <aside
+        className="flex w-[220px] shrink-0 flex-col justify-between border-r px-3 py-3"
+        style={{
+          backgroundColor: 'var(--rf-surface)',
+          borderColor: 'var(--rf-line)',
+        }}
+      >
+        <div>
+          {/* Wordmark */}
+          <Link href="/" className="mb-4 flex items-center gap-2.5 px-2 py-2">
+            <span
+              className="flex h-6 w-6 items-center justify-center rounded-[6px] border"
+              style={{
+                backgroundColor: 'var(--rf-ink)',
+                borderColor: 'var(--rf-line)',
+                color: 'var(--rf-surface)',
+              }}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+            </span>
+            <span className="font-mono-num text-[14px] font-semibold tracking-tight">
+              RelayFlow
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: 'var(--rf-green)' }}
+              title="Engine Online"
+            />
+          </Link>
+
+          <div
+            className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--rf-muted)' }}
+          >
+            Workspace
+          </div>
+
+          <nav className="flex flex-col gap-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex h-9 items-center justify-between rounded-[6px] px-2.5 text-[13px] transition-colors"
+                  style={{
+                    backgroundColor: item.active ? 'var(--rf-active)' : 'transparent',
+                    color: item.active ? 'var(--rf-active-text)' : 'var(--rf-secondary)',
+                    fontWeight: item.active ? 600 : 400,
+                  }}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span
+                      className="font-mono-num rounded-[4px] border px-1.5 py-0.5 text-[11px] leading-none"
+                      style={{
+                        backgroundColor: 'var(--rf-subtle)',
+                        borderColor: 'var(--rf-line)',
+                        color: 'var(--rf-secondary)',
+                      }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Sandbox & Theme Footer */}
+        <div className="flex flex-col gap-2.5">
+          <div
+            className="flex items-center gap-2 rounded-[6px] border px-2.5 py-2 text-[12px] font-medium"
+            style={{
+              backgroundColor: 'var(--rf-subtle)',
+              borderColor: 'var(--rf-line)',
+              color: 'var(--rf-secondary)',
+            }}
+          >
+            <Box className="h-3.5 w-3.5 shrink-0" />
+            <span>Sandbox Mode</span>
+          </div>
+
+          <div
+            className="grid grid-cols-2 rounded-[6px] border p-0.5 text-[12px] font-medium"
+            style={{
+              backgroundColor: 'var(--rf-subtle)',
+              borderColor: 'var(--rf-line)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className="flex h-7 items-center justify-center gap-1.5 rounded-[4px] transition-colors"
+              style={{
+                backgroundColor: theme === 'light' ? 'var(--rf-surface)' : 'transparent',
+                color: theme === 'light' ? 'var(--rf-ink)' : 'var(--rf-muted)',
+              }}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className="flex h-7 items-center justify-center gap-1.5 rounded-[4px] transition-colors"
+              style={{
+                backgroundColor: theme === 'dark' ? 'var(--rf-surface)' : 'transparent',
+                color: theme === 'dark' ? 'var(--rf-ink)' : 'var(--rf-muted)',
+              }}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              <span>Dark</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top 48px Context Bar */}
+        <header
+          className="flex h-12 shrink-0 items-center justify-between border-b px-6"
+          style={{
+            backgroundColor: 'var(--rf-surface)',
+            borderColor: 'var(--rf-line)',
+          }}
+        >
+          <div className="flex items-center gap-2 text-[13px]">
+            {breadcrumbs.map((crumb, idx) => (
+              <span key={crumb.label} className="flex items-center gap-2">
+                {idx > 0 && (
+                  <span className="font-mono-num" style={{ color: 'var(--rf-muted)' }}>
+                    /
+                  </span>
+                )}
+                {crumb.href ? (
+                  <Link
+                    href={crumb.href}
+                    className="hover:underline"
+                    style={{ color: 'var(--rf-muted)' }}
+                  >
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span className="font-semibold" style={{ color: 'var(--rf-ink)' }}>
+                    {crumb.label}
+                  </span>
+                )}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="font-mono-num flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--rf-secondary)' }}>
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--rf-green)' }}
+              />
+              WS Live · 12ms
+            </span>
+            <Link
+              href="/simulator"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-3 text-[12px] font-semibold transition-colors"
+              style={{
+                backgroundColor: 'var(--rf-surface)',
+                borderColor: 'var(--rf-line)',
+                color: 'var(--rf-ink)',
+              }}
+            >
+              <Zap className="h-3.5 w-3.5" style={{ color: 'var(--rf-cobalt)' }} />
+              <span>Run Chaos Demo</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-auto">{children}</main>
+      </div>
+    </div>
+  );
+}
