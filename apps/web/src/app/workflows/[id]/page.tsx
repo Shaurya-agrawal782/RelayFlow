@@ -35,7 +35,7 @@ export default function WorkflowStudioPage({
         { label: workflow.slug },
       ]}
     >
-      <WorkflowStudio workflow={workflow} />
+      <WorkflowStudio key={workflow.id} workflow={workflow} />
     </AppShell>
   );
 }

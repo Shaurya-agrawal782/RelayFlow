@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -9,8 +10,10 @@ import {
   GitBranch,
   Inbox,
   LayoutGrid,
+  Menu,
   Moon,
   Sun,
+  X,
   Zap,
 } from 'lucide-react';
 import { useTheme } from './theme-provider';
@@ -25,6 +28,7 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
   const { dlqJobs } = useRelayFlowStore();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navItems = [
     { label: 'Overview', href: '/', icon: LayoutGrid, active: pathname === '/' },
@@ -60,9 +64,18 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
       className="flex min-h-screen w-full"
       style={{ backgroundColor: 'var(--rf-canvas)', color: 'var(--rf-ink)' }}
     >
-      {/* Fixed 220px Left Sidebar */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      {/* Fixed 220px Left Sidebar (drawer on small viewports) */}
       <aside
-        className="flex w-[220px] shrink-0 flex-col justify-between border-r px-3 py-3"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[220px] shrink-0 flex-col justify-between border-r px-3 py-3 transition-transform lg:static lg:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
         style={{
           backgroundColor: 'var(--rf-surface)',
           borderColor: 'var(--rf-line)',
@@ -70,26 +83,36 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
       >
         <div>
           {/* Wordmark */}
-          <Link href="/" className="mb-4 flex items-center gap-2.5 px-2 py-2">
-            <span
-              className="flex h-6 w-6 items-center justify-center rounded-[6px] border"
-              style={{
-                backgroundColor: 'var(--rf-ink)',
-                borderColor: 'var(--rf-line)',
-                color: 'var(--rf-surface)',
-              }}
+          <div className="mb-4 flex items-center justify-between px-2 py-2">
+            <Link href="/" className="flex items-center gap-2.5">
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-[6px] border"
+                style={{
+                  backgroundColor: 'var(--rf-ink)',
+                  borderColor: 'var(--rf-line)',
+                  color: 'var(--rf-surface)',
+                }}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+              </span>
+              <span className="font-mono-num text-[14px] font-semibold tracking-tight">
+                RelayFlow
+              </span>
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--rf-green)' }}
+                title="Engine Online"
+              />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="rounded p-1 lg:hidden"
+              aria-label="Close navigation"
             >
-              <GitBranch className="h-3.5 w-3.5" />
-            </span>
-            <span className="font-mono-num text-[14px] font-semibold tracking-tight">
-              RelayFlow
-            </span>
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: 'var(--rf-green)' }}
-              title="Engine Online"
-            />
-          </Link>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
           <div
             className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider"
@@ -160,7 +183,7 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
               onClick={() => setTheme('light')}
               className="flex h-7 items-center justify-center gap-1.5 rounded-[4px] transition-colors"
               style={{
-                backgroundColor: theme === 'light' ? 'var(--rf-surface)' : 'transparent',
+                backgroundColor: theme === 'light' ? 'var(--rf-pill-active)' : 'transparent',
                 color: theme === 'light' ? 'var(--rf-ink)' : 'var(--rf-muted)',
               }}
             >
@@ -172,7 +195,7 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
               onClick={() => setTheme('dark')}
               className="flex h-7 items-center justify-center gap-1.5 rounded-[4px] transition-colors"
               style={{
-                backgroundColor: theme === 'dark' ? 'var(--rf-surface)' : 'transparent',
+                backgroundColor: theme === 'dark' ? 'var(--rf-pill-active)' : 'transparent',
                 color: theme === 'dark' ? 'var(--rf-ink)' : 'var(--rf-muted)',
               }}
             >
@@ -187,13 +210,22 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top 48px Context Bar */}
         <header
-          className="flex h-12 shrink-0 items-center justify-between border-b px-6"
+          className="flex h-12 shrink-0 items-center justify-between border-b px-4 lg:px-6"
           style={{
             backgroundColor: 'var(--rf-surface)',
             borderColor: 'var(--rf-line)',
           }}
         >
           <div className="flex items-center gap-2 text-[13px]">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="mr-1 rounded-[6px] border p-1 lg:hidden"
+              style={{ borderColor: 'var(--rf-line)' }}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
             {breadcrumbs.map((crumb, idx) => (
               <span key={crumb.label} className="flex items-center gap-2">
                 {idx > 0 && (

@@ -569,7 +569,7 @@ export default function ChaosSimulatorPage() {
                 <StatusBadge status={circuitState} />
               </div>
 
-              <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="mt-3.5 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
                 {[
                   {
                     state: 'CLOSED' as CircuitState,
@@ -586,26 +586,33 @@ export default function ChaosSimulatorPage() {
                     dot: 'var(--rf-amber)',
                     time: transitions.halfOpenAt,
                   },
-                ].map((stage) => {
+                ].map((stage, idx) => {
                   const active = circuitState === stage.state;
                   return (
-                    <div
-                      key={stage.state}
-                      className="rounded-[6px] border px-3 py-2.5 transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--rf-subtle)' : 'var(--rf-surface)',
-                        borderColor: active ? 'var(--rf-strong)' : 'var(--rf-line)',
-                      }}
-                    >
-                      <div className="font-mono-num flex items-center gap-1.5 text-[11.5px] font-semibold">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: stage.dot }}
+                    <div key={stage.state} className="flex flex-1 items-center gap-2">
+                      {idx > 0 && (
+                        <ArrowRight
+                          className="hidden h-3.5 w-3.5 shrink-0 sm:block"
+                          style={{ color: 'var(--rf-muted)' }}
                         />
-                        <span>{stage.state.replace('_', '-')}</span>
-                      </div>
-                      <div className="font-mono-num mt-1 text-[11px]" style={{ color: 'var(--rf-muted)' }}>
-                        {stage.time}
+                      )}
+                      <div
+                        className="flex-1 rounded-[6px] border px-3 py-2.5 transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--rf-subtle)' : 'var(--rf-surface)',
+                          borderColor: active ? 'var(--rf-strong)' : 'var(--rf-line)',
+                        }}
+                      >
+                        <div className="font-mono-num flex items-center gap-1.5 text-[11.5px] font-semibold">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: stage.dot }}
+                          />
+                          <span>{stage.state.replace('_', '-')}</span>
+                        </div>
+                        <div className="font-mono-num mt-1 text-[11px]" style={{ color: 'var(--rf-muted)' }}>
+                          {stage.time}
+                        </div>
                       </div>
                     </div>
                   );

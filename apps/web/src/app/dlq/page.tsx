@@ -11,6 +11,7 @@ export default function DlqPage() {
   const { dlqJobs, replayDlqJob } = useRelayFlowStore();
   const [selectedId, setSelectedId] = useState<string>(dlqJobs[0]?.id ?? '');
   const [candidateText, setCandidateText] = useState<string>('');
+  const [isEditingJson, setIsEditingJson] = useState<boolean>(false);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [replayedRunId, setReplayedRunId] = useState<string | null>(null);
 
@@ -294,23 +295,65 @@ export default function DlqPage() {
                 </div>
               </div>
 
-              {/* Right Editable Candidate */}
+              {/* Right Candidate (Diff View / Editable Toggle) */}
               <div>
                 <div
                   className="flex items-center justify-between border-b px-4 py-1.5 text-[11px]"
                   style={{ borderColor: 'var(--rf-line)', color: 'var(--rf-muted)' }}
                 >
-                  <span className="font-semibold">Replay payload (editable)</span>
-                  <span className="font-mono-num">CANDIDATE</span>
+                  <span className="font-semibold">Replay payload</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-num">CANDIDATE</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingJson((v) => !v)}
+                      className="rounded border px-2 py-0.5 text-[10.5px] font-medium transition-colors"
+                      style={{
+                        borderColor: 'var(--rf-line)',
+                        backgroundColor: 'var(--rf-subtle)',
+                        color: 'var(--rf-ink)',
+                      }}
+                    >
+                      {isEditingJson ? 'Show Diff' : 'Edit JSON'}
+                    </button>
+                  </div>
                 </div>
-                <textarea
-                  value={candidateText}
-                  onChange={(e) => setCandidateText(e.target.value)}
-                  spellCheck={false}
-                  rows={Math.max(8, originalLines.length + 1)}
-                  className="font-mono-num w-full resize-none bg-transparent p-3 text-[12px] leading-6 outline-none"
-                  style={{ color: 'var(--rf-ink)' }}
-                />
+                {isEditingJson ? (
+                  <textarea
+                    value={candidateText}
+                    onChange={(e) => setCandidateText(e.target.value)}
+                    spellCheck={false}
+                    rows={Math.max(8, originalLines.length + 1)}
+                    className="font-mono-num w-full resize-none bg-transparent p-3 text-[12px] leading-6 outline-none"
+                    style={{ color: 'var(--rf-ink)' }}
+                  />
+                ) : (
+                  <div className="font-mono-num overflow-x-auto py-2 text-[12px] leading-6">
+                    {candidateLines.map((line, i) => {
+                      const changed = (originalLines[i] ?? '') !== line;
+                      return (
+                        <div
+                          key={`${i}_${line}`}
+                          className="flex px-3"
+                          style={{
+                            backgroundColor: changed ? 'var(--rf-green-bg)' : 'transparent',
+                          }}
+                        >
+                          <span className="w-6 shrink-0 select-none pr-2 text-right" style={{ color: 'var(--rf-muted)' }}>
+                            {i + 1}
+                          </span>
+                          <span
+                            className="w-4 shrink-0 select-none"
+                            style={{ color: changed ? 'var(--rf-green-text)' : 'transparent' }}
+                          >
+                            +
+                          </span>
+                          <span className="whitespace-pre">{line}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {jsonError && (
                   <div className="px-3 pb-2 text-[11.5px]" style={{ color: 'var(--rf-red-text)' }}>
                     {jsonError}

@@ -110,6 +110,7 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
   const [selectedNodeId, setSelectedNodeId] = useState<string>(
     workflow.nodes[2]?.id ?? workflow.nodes[0]?.id ?? '',
   );
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [showTriggerDrawer, setShowTriggerDrawer] = useState(false);
   const [testPayloadText, setTestPayloadText] = useState(
@@ -138,6 +139,26 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? nodes[0],
     [nodes, selectedNodeId],
+  );
+
+  const selectedEdge = useMemo(
+    () => (selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) ?? null : null),
+    [edges, selectedEdgeId],
+  );
+
+  const styledEdges = useMemo(
+    () =>
+      edges.map((e) => {
+        const isHighlighted =
+          e.id === selectedEdgeId || (selectedEdgeId === null && e.target === selectedNodeId);
+        const stroke = isHighlighted ? '#2563EB' : '#71717A';
+        return {
+          ...e,
+          markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: stroke },
+          style: { stroke, strokeWidth: isHighlighted ? 2 : 1.5 },
+        };
+      }),
+    [edges, selectedEdgeId, selectedNodeId],
   );
 
   const onConnect = useCallback(
@@ -405,12 +426,18 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
 
           <ReactFlow
             nodes={nodes}
-            edges={edges}
+            edges={styledEdges}
             nodeTypes={NODE_TYPES}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
-            onNodeClick={(_evt, node) => setSelectedNodeId(node.id)}
+            onNodeClick={(_evt, node) => {
+              setSelectedEdgeId(null);
+              setSelectedNodeId(node.id);
+            }}
+            onEdgeClick={(_evt, edge) => {
+              setSelectedEdgeId(edge.id);
+            }}
             fitView
             fitViewOptions={{ padding: 0.22 }}
             deleteKeyCode={['Backspace', 'Delete']}
@@ -433,7 +460,70 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
             borderColor: 'var(--rf-line)',
           }}
         >
-          {selectedNode ? (
+          {selectedEdge ? (
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[11.5px] font-medium" style={{ color: 'var(--rf-muted)' }}>
+                    Edge Inspector
+                  </div>
+                  <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--rf-muted)' }}>
+                    {selectedEdge.source} → {selectedEdge.target}
+                  </div>
+                  <h2 className="mt-1 text-[16px] font-semibold tracking-tight">
+                    Transition Rule
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEdges((eds) => eds.filter((e) => e.id !== selectedEdge.id));
+                    setSelectedEdgeId(null);
+                  }}
+                  title="Delete edge"
+                  className="rounded-[6px] border p-1.5"
+                  style={{ borderColor: 'var(--rf-line)', color: 'var(--rf-red-text)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--rf-secondary)' }}>
+                  Condition expression (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. status == 200"
+                  value={typeof selectedEdge.label === 'string' ? selectedEdge.label : ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEdges((eds) =>
+                      eds.map((ed) =>
+                        ed.id === selectedEdge.id ? { ...ed, label: val || undefined } : ed,
+                      ),
+                    );
+                  }}
+                  className="font-mono-num h-8 w-full rounded-[6px] border px-2.5 text-[12px] outline-none"
+                  style={{
+                    backgroundColor: 'var(--rf-subtle)',
+                    borderColor: 'var(--rf-line)',
+                    color: 'var(--rf-ink)',
+                  }}
+                />
+                <p className="mt-1.5 text-[11px]" style={{ color: 'var(--rf-muted)' }}>
+                  Evaluated safely before enqueueing downstream node. Leave blank for unconditional edge.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedEdgeId(null)}
+                className="h-8 rounded-[6px] border px-3 text-[12px] font-medium"
+                style={{ borderColor: 'var(--rf-line)', color: 'var(--rf-secondary)' }}
+              >
+                ← Back to Node Inspector
+              </button>
+            </div>
+          ) : selectedNode ? (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -546,6 +636,25 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
                     </div>
                   </div>
 
+                  <div>
+                    <label className="mb-1 block text-[11.5px]" style={{ color: 'var(--rf-secondary)' }}>
+                      Content type
+                    </label>
+                    <input
+                      type="text"
+                      value={String(selectedNode.data.config.contentType ?? 'application/json')}
+                      onChange={(e) =>
+                        updateSelectedNode({ configPatch: { contentType: e.target.value } })
+                      }
+                      className="font-mono-num h-8 w-full rounded-[6px] border px-2.5 text-[12px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--rf-subtle)',
+                        borderColor: 'var(--rf-line)',
+                        color: 'var(--rf-ink)',
+                      }}
+                    />
+                  </div>
+
                   <div
                     className="border-t pt-3 text-[12px] font-semibold"
                     style={{ borderColor: 'var(--rf-line)', color: 'var(--rf-ink)' }}
@@ -594,6 +703,28 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
                         }}
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11.5px]" style={{ color: 'var(--rf-secondary)' }}>
+                      Backoff strategy
+                    </label>
+                    <select
+                      value={String(selectedNode.data.config.backoffStrategy ?? 'Exponential + jitter')}
+                      onChange={(e) =>
+                        updateSelectedNode({ configPatch: { backoffStrategy: e.target.value } })
+                      }
+                      className="font-mono-num h-8 w-full rounded-[6px] border px-2 text-[12px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--rf-subtle)',
+                        borderColor: 'var(--rf-line)',
+                        color: 'var(--rf-ink)',
+                      }}
+                    >
+                      <option value="Exponential + jitter">Exponential + jitter</option>
+                      <option value="Linear backoff">Linear backoff</option>
+                      <option value="Fixed delay">Fixed delay</option>
+                    </select>
                   </div>
 
                   <div className="flex items-center justify-between pt-1">

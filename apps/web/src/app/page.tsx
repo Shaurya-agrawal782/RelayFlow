@@ -43,7 +43,8 @@ export default function OverviewPage() {
           <KpiCard
             label="Events / min"
             value={eventsPerMin.toLocaleString()}
-            subtext="/min · 15 min avg"
+            unit="/min"
+            subtext="15 min avg"
           />
           <KpiCard
             label="Success rate"
@@ -54,11 +55,13 @@ export default function OverviewPage() {
           <KpiCard
             label="Queue depth"
             value={String(activeQueueDepth)}
-            subtext="queued across hosts"
+            unit="queued"
+            subtext="Across all hosts"
           />
           <KpiCard
             label="Open circuits"
             value={`${openCircuits}/${endpoints.length}`}
+            unit="open"
             subtext={openCircuits > 0 ? 'Requires attention' : 'All healthy'}
             dotColor={openCircuits > 0 ? 'red' : 'green'}
           />

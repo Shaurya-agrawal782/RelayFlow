@@ -324,6 +324,38 @@ export function TraceWaterfallView({ run }: { run: WorkflowRunRecord }) {
               )}
             </div>
 
+            {selectedSpan.kind === 'BACKOFF' && (
+              <div className="space-y-3">
+                <div className="text-[11.5px] font-semibold" style={{ color: 'var(--rf-secondary)' }}>
+                  Backoff &amp; jitter schedule
+                </div>
+                <div
+                  className="font-mono-num space-y-2 rounded-[6px] border p-3 text-[11.5px]"
+                  style={{
+                    backgroundColor: 'var(--rf-subtle)',
+                    borderColor: 'var(--rf-line)',
+                    color: 'var(--rf-ink)',
+                  }}
+                >
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--rf-muted)' }}>Strategy</span>
+                    <span>Exponential + Full Jitter</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--rf-muted)' }}>Computed sleep</span>
+                    <span>{selectedSpan.durationMs} ms</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--rf-muted)' }}>Window offset</span>
+                    <span>{selectedSpan.startMs} ms → {selectedSpan.startMs + selectedSpan.durationMs} ms</span>
+                  </div>
+                </div>
+                <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--rf-secondary)' }}>
+                  Full jitter randomizes retry timing across the backoff interval to prevent thundering-herd spikes against recovering endpoints.
+                </p>
+              </div>
+            )}
+
             {selectedSpan.requestUrl && (
               <div>
                 <div className="mb-1.5 text-[11.5px] font-semibold" style={{ color: 'var(--rf-secondary)' }}>
