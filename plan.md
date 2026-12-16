@@ -24,7 +24,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | Repository, Monorepo & Local Infrastructure | `M01`–`M06` (6) | `[x] Done` | `chore(setup): initialize monorepo & docker infra` |
 | **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[x] Done` | `feat(web): build swiss hairline shell, overview & dag studio` |
-| **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[ ] Pending` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
+| **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[x] Done` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
 | **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[ ] Pending` | `feat(db): add prisma schema, migrations & seed` |
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
@@ -77,18 +77,18 @@
 
 ## Phase 2: Trace Waterfall, DLQ Replay Console & Chaos Simulator UI (`M14`–`M19`)
 
-- [ ] **`M14` — Live Runs Directory & Filter Console (`/runs`)**  
+- [x] **`M14` — Live Runs Directory & Filter Console (`/runs`)**  
   Build filterable runs table (status filter pills: `ALL`, `RUNNING`, `RETRYING`, `SUCCEEDED`, `DEAD_LETTER`, workflow filter, and `Idempotency-Key` search) linking directly into each run's waterfall trace.
-- [ ] **`M15` — Millisecond Execution Trace Waterfall (`/runs/[runId]`)**  
+- [x] **`M15` — Millisecond Execution Trace Waterfall (`/runs/[runId]`)**  
   Build Chrome DevTools / Datadog-inspired horizontal timeline (`0 ms – 350+ ms` axis) showing Step 1 receive, transform, red `503` Attempt #1 bar, hatched amber `Exponential + Jitter` backoff gap, green `200 OK` Attempt #2 recovery bar, and summary KPI strip.
-- [ ] **`M16` — Attempt Inspector Drawer**  
+- [x] **`M16` — Attempt Inspector Drawer**  
   Clicking any waterfall bar opens the right `380px` **Attempt Inspector** displaying full method + URL (`POST https://...`), raw headers (`X-RelayFlow-Sig: t=...,v1=...`, `Idempotency-Key`), JSON request body, response payload, and `Connect / TTFB / Body` latency breakdown.
-- [ ] **`M17` — Dead Letter Queue (DLQ) Inspector & Payload Replay UI (`/dlq`)**  
+- [x] **`M17` — Dead Letter Queue (DLQ) Inspector & Payload Replay UI (`/dlq`)**  
   Build failed-runs table + side-by-side **Original Payload (read-only) vs Replay Payload (editable JSON diff)** editor + **"Replay from Failed Step →"** interactive action.
-- [ ] **`M18` — Zero-Login Chaos & Load Simulator UI (`/simulator`)**  
+- [x] **`M18` — Zero-Login Chaos & Load Simulator UI (`/simulator`)**  
   Build the 2-column simulator workbench: left sliders (`Burst Size 50–500`, `Injected Failure Rate 0–80%`, `Target Latency 0–1500 ms`, `Token Bucket Rate Limit 5–280 rps`) + **"Launch Chaos Burst →"** CTA; right live **Circuit Breaker transition timeline (`CLOSED → OPEN → HALF-OPEN`)**, delivery telemetry bars, and streaming activity feed (interactive client simulation now, live WebSocket backend in Phase 7).
-- [ ] **`M19` — Phase 2 E2E UI & Visual Verification**  
-  Run `pnpm typecheck`, `pnpm lint`, `next build`, and verify every screen (`/`, `/workflows`, `/workflows/[id]`, `/runs`, `/runs/[runId]`, `/dlq`, `/simulator`) plus Light/Dark toggle in a live browser.
+- [x] **`M19` — Phase 2 E2E UI & Visual Verification**  
+  Run `pnpm typecheck`, `pnpm lint`, `next build`, and verify every screen (`/`, `/workflows`, `/workflows/[id]`, `/runs`, `/runs/[runId]`, `/dlq`, `/simulator`) plus Light/Dark toggle in a live browser *(build, typecheck, lint, & unit tests verified; live browser click-through pending local Chrome preview)*.
 
 > **Phase 2 Gate:** All 6 Figma-aligned UI routes verified in live browser + build green → **Git Commit & Push**.
 

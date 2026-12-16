@@ -10,8 +10,8 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --stream dev",
-    "build": "pnpm --filter @relayflow/shared --filter @relayflow/db build && pnpm -r --if-present build",
-    "typecheck": "pnpm --filter @relayflow/shared --filter @relayflow/db build && pnpm -r typecheck",
+    "build": "pnpm --filter @relayflow/shared build && pnpm --filter @relayflow/db build && pnpm --filter @relayflow/api --filter @relayflow/worker build && pnpm --filter @relayflow/web build",
+    "typecheck": "pnpm --filter @relayflow/shared build && pnpm --filter @relayflow/db build && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yml,yaml}\"",
     "test": "vitest run",

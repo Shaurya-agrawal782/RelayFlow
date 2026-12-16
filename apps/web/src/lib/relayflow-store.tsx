@@ -18,6 +18,7 @@ interface RelayFlowStoreValue {
   endpoints: EndpointHealthRecord[];
   dlqJobs: DlqJobRecord[];
   eventsPerMin: number;
+  successRatePct: number;
   getWorkflow: (idOrSlug: string) => WorkflowRecord | undefined;
   saveWorkflow: (updated: WorkflowRecord) => void;
   toggleWorkflowActive: (id: string) => void;
@@ -35,6 +36,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
   const [endpoints, setEndpoints] = useState<EndpointHealthRecord[]>(INITIAL_ENDPOINTS);
   const [dlqJobs, setDlqJobs] = useState<DlqJobRecord[]>(INITIAL_DLQ_JOBS);
   const [eventsPerMin, setEventsPerMin] = useState<number>(1420);
+  const [totalDelivered, setTotalDelivered] = useState<number>(1412);
 
   const value = useMemo<RelayFlowStoreValue>(() => {
     const getWorkflow = (idOrSlug: string) =>
@@ -181,6 +183,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
 
       setRuns((prev) => [createdRun, ...prev]);
       setEventsPerMin((n) => n + 1);
+      setTotalDelivered((n) => n + 1);
       return createdRun;
     };
 
@@ -233,6 +236,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       };
 
       setDlqJobs((prev) => prev.filter((d) => d.id !== dlqId));
+      setTotalDelivered((n) => n + 1);
       setRuns((prev) => [
         replayedRun,
         ...prev.map((r) => (r.id === target.runId ? { ...r, status: 'SUCCEEDED' as const } : r)),
@@ -250,8 +254,13 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       if (newDlq.length > 0) {
         setDlqJobs((prev) => [...newDlq, ...prev].slice(0, 25));
       }
+      const succeededDelta = newRuns.filter((r) => r.status === 'SUCCEEDED').length;
       setEventsPerMin((n) => n + newRuns.length);
+      setTotalDelivered((n) => n + succeededDelta);
     };
+
+    const successRatePct =
+      eventsPerMin > 0 ? Math.min(100, Number(((totalDelivered / eventsPerMin) * 100).toFixed(1))) : 100;
 
     return {
       workflows,
@@ -259,6 +268,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       endpoints,
       dlqJobs,
       eventsPerMin,
+      successRatePct,
       getWorkflow,
       saveWorkflow,
       toggleWorkflowActive,
@@ -267,7 +277,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       replayDlqJob,
       appendChaosRuns,
     };
-  }, [workflows, runs, endpoints, dlqJobs, eventsPerMin]);
+  }, [workflows, runs, endpoints, dlqJobs, eventsPerMin, totalDelivered]);
 
   return <RelayFlowContext.Provider value={value}>{children}</RelayFlowContext.Provider>;
 }

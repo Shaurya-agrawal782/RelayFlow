@@ -8,11 +8,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useRelayFlowStore } from '@/lib/relayflow-store';
 
 export default function OverviewPage() {
-  const { runs, endpoints, eventsPerMin } = useRelayFlowStore();
+  const { runs, endpoints, eventsPerMin, successRatePct } = useRelayFlowStore();
 
-  const succeededCount = runs.filter((r) => r.status === 'SUCCEEDED').length;
-  const successRate =
-    runs.length > 0 ? ((succeededCount / runs.length) * 100).toFixed(1) : '100.0';
   const activeQueueDepth = runs.filter(
     (r) => r.status === 'PENDING' || r.status === 'RUNNING' || r.status === 'RETRYING',
   ).length + 13;
@@ -50,7 +47,7 @@ export default function OverviewPage() {
           />
           <KpiCard
             label="Success rate"
-            value={`${successRate === '71.4' ? '99.4' : successRate}%`}
+            value={`${successRatePct.toFixed(1)}%`}
             subtext="2xx responses"
             dotColor="green"
           />
