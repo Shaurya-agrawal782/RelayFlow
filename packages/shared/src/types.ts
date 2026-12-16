@@ -1,0 +1,99 @@
+import { z } from 'zod';
+
+export const WORKFLOW_NODE_TYPES = ['TRIGGER', 'HTTP', 'TRANSFORM', 'DELAY', 'BRANCH'] as const;
+export type WorkflowNodeType = (typeof WORKFLOW_NODE_TYPES)[number];
+
+export const RUN_STATUSES = [
+  'PENDING',
+  'RUNNING',
+  'RETRYING',
+  'SUCCEEDED',
+  'DEAD_LETTER',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export const ATTEMPT_STATUSES = [
+  'STARTED',
+  'SUCCEEDED',
+  'FAILED',
+  'RATE_LIMITED',
+  'CIRCUIT_OPEN',
+] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+export const CIRCUIT_STATES = ['CLOSED', 'OPEN', 'HALF_OPEN'] as const;
+export type CircuitState = (typeof CIRCUIT_STATES)[number];
+
+export const workflowNodeSchema = z.object({
+  id: z.string().min(1).max(64),
+  type: z.enum(WORKFLOW_NODE_TYPES),
+  label: z.string().min(1).max(100),
+  position: z.object({
+    x: z.number(),
+    y: z.number(),
+  }),
+  config: z.record(z.unknown()).default({}),
+});
+
+export const workflowEdgeSchema = z.object({
+  id: z.string().min(1).max(64),
+  source: z.string().min(1).max(64),
+  target: z.string().min(1).max(64),
+  condition: z.string().max(256).optional().nullable(),
+});
+
+export const createWorkflowSchema = z.object({
+  name: z.string().min(2).max(100),
+  slug: z
+    .string()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9-]+$/, 'Slug must contain lowercase letters, numbers, and hyphens only'),
+  rateLimitRps: z.coerce.number().int().min(1).max(1000).default(20),
+  isActive: z.boolean().default(true),
+  nodes: z.array(workflowNodeSchema).min(1),
+  edges: z.array(workflowEdgeSchema).default([]),
+});
+
+export const ingestEventSchema = z.object({
+  payload: z.record(z.unknown()),
+});
+
+export const chaosBurstSchema = z.object({
+  burstSize: z.coerce.number().int().min(1).max(500).default(100),
+  failureRatePct: z.coerce.number().min(0).max(100).default(30),
+  targetLatencyMs: z.coerce.number().int().min(0).max(5000).default(80),
+  rateLimitRps: z.coerce.number().int().min(1).max(500).default(25),
+});
+
+export const dlqReplaySchema = z.object({
+  overridePayload: z.record(z.unknown()).optional(),
+  overrideHeaders: z.record(z.string()).optional(),
+});
+
+export type WorkflowNodeInput = z.infer<typeof workflowNodeSchema>;
+export type WorkflowEdgeInput = z.infer<typeof workflowEdgeSchema>;
+export type CreateWorkflowInput = z.infer<typeof createWorkflowSchema>;
+export type IngestEventInput = z.infer<typeof ingestEventSchema>;
+export type ChaosBurstInput = z.infer<typeof chaosBurstSchema>;
+export type DlqReplayInput = z.infer<typeof dlqReplaySchema>;
+
+export interface TraceEvent {
+  runId: string;
+  workflowId: string;
+  nodeId: string;
+  attemptNo: number;
+  eventType:
+    | 'RUN_STARTED'
+    | 'STEP_STARTED'
+    | 'STEP_RATE_LIMITED'
+    | 'STEP_RETRY_SCHEDULED'
+    | 'STEP_CIRCUIT_OPEN'
+    | 'STEP_SUCCEEDED'
+    | 'RUN_SUCCEEDED'
+    | 'RUN_DEAD_LETTER';
+  timestamp: string;
+  latencyMs?: number;
+  httpStatus?: number;
+  message?: string;
+}

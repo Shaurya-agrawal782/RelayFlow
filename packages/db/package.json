@@ -1,0 +1,27 @@
+{
+  "name": "@relayflow/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "migrate": "echo \"Prisma schema will be added in Phase 1 (M07-M11)\"",
+    "seed": "echo \"Prisma seed will be added in Phase 1 (M11)\""
+  },
+  "dependencies": {
+    "@relayflow/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10"
+  }
+}

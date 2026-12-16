@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: relayflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relayflow
+      POSTGRES_PASSWORD: relayflow_dev_password
+      POSTGRES_DB: relayflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - relayflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relayflow -d relayflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: relayflow-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory-policy noeviction
+    ports:
+      - "6379:6379"
+    volumes:
+      - relayflow_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  relayflow_pg_data:
+  relayflow_redis_data:
