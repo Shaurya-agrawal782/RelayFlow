@@ -2,17 +2,19 @@
 
 > **Project:** RelayFlow — Distributed Webhook & DAG Workflow Execution Engine  
 > **Reference Spec:** [RelayFlow_Project_Specification.pdf](./RelayFlow_Project_Specification.pdf)  
+> **Design System:** [DESIGN.md](./DESIGN.md) (*Swiss Hairline / Precision Workbench*)  
 > **Total Scope:** 10 Phases · 60 Atomic Engineering Modules (`M01`–`M60`)  
-> **Execution Rule:** Build strictly phase-by-phase. Never start the next phase until the current phase passes **Build → Automated Tests → Manual/Live Verification → Clean Git Commit & Push**.
+> **Execution Order:** **UI-First → Backend Phase-by-Phase → Live Full-Stack Integration → Benchmarks & Cloud Deployment**.  
+> **Execution Rule:** Build strictly phase-by-phase. Never start the next phase until the current phase passes **Build → Automated Tests → Visual/Runtime Verification → Clean Git Commit & Push**.
 
 ---
 
 ## Workflow Protocol (Per Module & Per Phase)
 
 1. **Build:** Implement only the active module cleanly in strict TypeScript (no scratch/debug scripts left in repo root).
-2. **Test:** Write and run unit/integration tests alongside the module.
-3. **Verify:** Confirm typecheck (`tsc --noEmit`), lint, tests, and runtime behavior pass with zero skipped assertions.
-4. **Commit & Push:** Commit at the end of every module or phase gate using Conventional Commits (`feat(...)`, `test(...)`, `chore(...)`) and push to GitHub.
+2. **Test:** Write and run unit/integration/UI checks alongside the module.
+3. **Verify:** Confirm `tsc --noEmit`, ESLint, tests, and runtime/browser verification pass with zero skipped assertions.
+4. **Commit & Push:** Commit at the end of every phase gate using Conventional Commits (`feat(...)`, `test(...)`, `chore(...)`) and push to GitHub.
 
 ---
 
@@ -21,13 +23,13 @@
 | Phase | Title | Modules | Status | Gate Commit Tag |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | Repository, Monorepo & Local Infrastructure | `M01`–`M06` (6) | `[x] Done` | `chore(setup): initialize monorepo & docker infra` |
-| **Phase 1** | PostgreSQL Schema, Migrations & Seeding | `M07`–`M12` (6) | `[ ] Pending` | `feat(db): add prisma schema, migrations & seed` |
-| **Phase 2** | Core Algorithms & Security Primitives | `M13`–`M19` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
-| **Phase 3** | Fastify API Gateway, CRUD & Ingestion | `M20`–`M26` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
-| **Phase 4** | Distributed Worker Pool & Resilience Engine | `M27`–`M34` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
-| **Phase 5** | Real-Time Telemetry, WebSockets & Chaos API | `M35`–`M39` (5) | `[ ] Pending` | `feat(telemetry): add pubsub ws stream & metrics` |
-| **Phase 6** | Next.js Frontend Shell & Visual DAG Studio | `M40`–`M46` (7) | `[ ] Pending` | `feat(web): add dashboard & react flow dag studio` |
-| **Phase 7** | Live Trace Waterfall, DLQ Console & Chaos UI | `M47`–`M52` (6) | `[ ] Pending` | `feat(ui): add waterfall, dlq replay & chaos demo` |
+| **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[ ] Pending` | `feat(web): build swiss hairline shell, overview & dag studio` |
+| **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[ ] Pending` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
+| **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[ ] Pending` | `feat(db): add prisma schema, migrations & seed` |
+| **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
+| **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
+| **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
+| **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[ ] Pending` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[ ] Pending` | `perf(bench): add sweeper & verified k6 benchmarks` |
 | **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[ ] Pending` | `chore(release): ci/cd, readme & live deployment` |
 
@@ -44,152 +46,152 @@
 - [x] **`M04` — Zod Environment Validator & `.env.example`**  
   Build fail-fast environment config parser (`DATABASE_URL`, `REDIS_URL`, `API_PORT`, `HMAC_MASTER_SECRET`, `DEMO_MODE`) in `packages/shared`.
 - [x] **`M05` — Shared Domain Types & Zod Schemas**  
-  Define strict TypeScript & Zod schemas for `Workflow`, `NodeType` (`HTTP | TRANSFORM | DELAY | BRANCH`), `Edge`, `RunStatus`, `AttemptStatus`, and `TraceEvent`.
+  Define strict TypeScript & Zod schemas for `Workflow`, `NodeType` (`TRIGGER | HTTP | TRANSFORM | DELAY | BRANCH`), `Edge`, `RunStatus`, `AttemptStatus`, and `TraceEvent`.
 - [x] **`M06` — Phase 0 Smoke Verification**  
   Start containers via `docker compose up -d`, verify Postgres & Redis connectivity, and confirm `pnpm typecheck` passes cleanly.
 
-> **Phase 0 Gate:** `docker compose ps` healthy + `pnpm -r typecheck` green → **Git Commit & Push**.
+> **Phase 0 Gate:** `docker compose ps` healthy + `pnpm -r typecheck` green → **Git Commit & Push** (`cfeb113`).
 
 ---
 
-## Phase 1: PostgreSQL Schema, Migrations & Seeding (`M07`–`M12`)
+## Phase 1: Frontend Shell, Design System & Visual DAG Studio (`M07`–`M13`)
 
-- [ ] **`M07` — Prisma Client Package (`packages/db`)**  
+- [ ] **`M07` — Swiss Hairline Design Tokens & Theme Engine (`apps/web`)**  
+  Configure CSS custom properties & Tailwind tokens matching [DESIGN.md](./DESIGN.md) and the Figma `RelayFlow theme` variables — Crisp Daylight default (`#F8F9FA` / `#FFFFFF` / `#E4E4E7`) + persistent **Matte Obsidian** Dark Mode (`#09090B` / `#111113` / `#27272A`) toggle, `Inter` + `JetBrains Mono` (`tabular-nums`), zero gradients/glows.
+- [ ] **`M08` — Persistent Workbench Shell & Reusable UI Primitives**  
+  Build `AppShell` (`220px` Sidebar with `RelayFlow` status mark, 5 nav links, DLQ badge, Sandbox Mode pill & Light/Dark toggle; `48px` Topbar with breadcrumb, `WS Live` status dot, & `Run Chaos Demo →` shortcut) + reusable `StatusBadge`, `KpiCard`, and `CodeBlock` components.
+- [ ] **`M09` — Typed Data Adapter & Demo Sandbox Store (`apps/web/src/lib`)**  
+  Build a clean typed `RelayFlowClient` interface backed by realistic sandbox data (workflows, runs, traces, DLQ items, circuit states) so the full UI works interactively today and swaps cleanly to Fastify HTTP + WebSockets in Phase 7 with zero UI rewrites.
+- [ ] **`M10` — Overview Command Dashboard (`/`)**  
+  Implement the 4-card compact KPI strip (`Events / min`, `Success rate`, `Queue depth`, `Open circuits`), 4-card **Endpoint Health & Circuit Breaker Strip** (`CLOSED` / `OPEN` / `HALF-OPEN`), and clickable high-density **Recent Runs** table.
+- [ ] **`M11` — Workflows Directory & Starter Templates (`/workflows`)**  
+  Build workflow listing table with status toggles (`PUBLISHED` / `PAUSED`), RPS & retry summary, and 1-click starter templates (*Order Ingestion Pipeline*, *Billing Sync*, *Resilient Retry Demo*).
+- [ ] **`M12` — Interactive React Flow DAG Studio (`/workflows/[id]`)**  
+  Build the 3-pane IDE layout: left `200px` Node Palette (`Trigger`, `HTTP`, `Transform`, `Delay`, `Branch`), center `16px` dot-grid React Flow canvas with custom `4px`-striped node cards, client-side **Kahn DAG cycle check (`DAG Valid · 0 cycles`)**, and right `340px` Node Config Inspector + inline **Test Trigger** drawer.
+- [ ] **`M13` — Phase 1 Build, Lint, Typecheck & Visual Browser Verification**  
+  Run `pnpm typecheck`, `pnpm lint`, `next build`, and visually inspect `/` and `/workflows/[id]` in both **Daylight** and **Obsidian Dark** modes against the Figma design frames.
+
+> **Phase 1 Gate:** Clean `next build` + `tsc --noEmit` + `eslint` + visual browser inspection → **Git Commit & Push**.
+
+---
+
+## Phase 2: Trace Waterfall, DLQ Replay Console & Chaos Simulator UI (`M14`–`M19`)
+
+- [ ] **`M14` — Live Runs Directory & Filter Console (`/runs`)**  
+  Build filterable runs table (status filter pills: `ALL`, `RUNNING`, `RETRYING`, `SUCCEEDED`, `DEAD_LETTER`, workflow filter, and `Idempotency-Key` search) linking directly into each run's waterfall trace.
+- [ ] **`M15` — Millisecond Execution Trace Waterfall (`/runs/[runId]`)**  
+  Build Chrome DevTools / Datadog-inspired horizontal timeline (`0 ms – 350+ ms` axis) showing Step 1 receive, transform, red `503` Attempt #1 bar, hatched amber `Exponential + Jitter` backoff gap, green `200 OK` Attempt #2 recovery bar, and summary KPI strip.
+- [ ] **`M16` — Attempt Inspector Drawer**  
+  Clicking any waterfall bar opens the right `380px` **Attempt Inspector** displaying full method + URL (`POST https://...`), raw headers (`X-RelayFlow-Sig: t=...,v1=...`, `Idempotency-Key`), JSON request body, response payload, and `Connect / TTFB / Body` latency breakdown.
+- [ ] **`M17` — Dead Letter Queue (DLQ) Inspector & Payload Replay UI (`/dlq`)**  
+  Build failed-runs table + side-by-side **Original Payload (read-only) vs Replay Payload (editable JSON diff)** editor + **"Replay from Failed Step →"** interactive action.
+- [ ] **`M18` — Zero-Login Chaos & Load Simulator UI (`/simulator`)**  
+  Build the 2-column simulator workbench: left sliders (`Burst Size 50–500`, `Injected Failure Rate 0–80%`, `Target Latency 0–1500 ms`, `Token Bucket Rate Limit 5–280 rps`) + **"Launch Chaos Burst →"** CTA; right live **Circuit Breaker transition timeline (`CLOSED → OPEN → HALF-OPEN`)**, delivery telemetry bars, and streaming activity feed (interactive client simulation now, live WebSocket backend in Phase 7).
+- [ ] **`M19` — Phase 2 E2E UI & Visual Verification**  
+  Run `pnpm typecheck`, `pnpm lint`, `next build`, and verify every screen (`/`, `/workflows`, `/workflows/[id]`, `/runs`, `/runs/[runId]`, `/dlq`, `/simulator`) plus Light/Dark toggle in a live browser.
+
+> **Phase 2 Gate:** All 6 Figma-aligned UI routes verified in live browser + build green → **Git Commit & Push**.
+
+---
+
+## Phase 3: PostgreSQL Schema, Migrations & Seeding (`M20`–`M25`)
+
+- [ ] **`M20` — Prisma Client Package (`packages/db`)**  
   Initialize Prisma ORM with PostgreSQL datasource, singleton client export, and clean disconnect helpers.
-- [ ] **`M08` — Workflow Authoring Models**  
+- [ ] **`M21` — Workflow Authoring Models**  
   Define `Workflow`, `WorkflowNode`, and `WorkflowEdge` models with foreign keys, cascading deletes, and JSON config fields.
-- [ ] **`M09` — Execution & Idempotency Models**  
+- [ ] **`M22` — Execution & Idempotency Models**  
   Define `WorkflowRun` (with `@@unique([workflowId, idempotencyKey])` and status/createdAt indexes) and `StepAttempt` (attempt number, latency ms, HTTP status, error payload).
-- [ ] **`M10` — Resilience & DLQ Models**  
+- [ ] **`M23` — Resilience & DLQ Models**  
   Define `EndpointHealth` (`targetHost` PK, `circuitState`, `failureCount`, `openedUntil`) and `DeadLetterJob` (`runId`, `failedNodeId`, `snapshotJson`, `replayCount`).
-- [ ] **`M11` — Initial Migration & Deterministic Seed (`prisma/seed.ts`)**  
-  Generate SQL migration and seed 2 realistic demo workflows (e.g., *Order Fulfillment Pipeline* & *Chaos Stress Pipeline*).
-- [ ] **`M12` — Database Integration Tests**  
+- [ ] **`M24` — Initial Migration & Deterministic Seed (`prisma/seed.ts`)**  
+  Generate SQL migration and seed realistic demo workflows (*Order Fulfillment Pipeline*, *Billing Sync*, *Chaos Stress Pipeline*).
+- [ ] **`M25` — Database Integration Tests**  
   Write Vitest tests against Docker Postgres verifying foreign keys, seed idempotency, and that duplicate `(workflowId, idempotencyKey)` inserts throw a unique constraint error (`P2002`).
 
-> **Phase 1 Gate:** `prisma migrate dev` + `prisma db seed` + DB Vitest tests pass → **Git Commit & Push**.
+> **Phase 3 Gate:** `prisma migrate dev` + `prisma db seed` + DB Vitest tests pass → **Git Commit & Push**.
 
 ---
 
-## Phase 2: Core Algorithms & Security Primitives (`M13`–`M19`)
+## Phase 4: Core Algorithms & Security Primitives (`M26`–`M32`)
 
-- [ ] **`M13` — DAG Cycle Validator (Kahn's Algorithm)**  
-  Implement `validateWorkflowDag(nodes, edges)` in `O(V + E)` using BFS in-degree ordering; detect cycles, self-loops, disconnected invalid triggers, and missing node references.
-- [ ] **`M14` — Topological Execution Planner**  
+- [ ] **`M26` — DAG Cycle Validator (Kahn's Algorithm)**  
+  Implement `validateWorkflowDag(nodes, edges)` in `O(V + E)` using BFS in-degree ordering; detect cycles, self-loops, disconnected invalid triggers, and missing node references (reused by both backend and frontend Studio).
+- [ ] **`M27` — Topological Execution Planner**  
   Implement helper to extract entry/root nodes and compute eligible downstream child nodes after any node completes.
-- [ ] **`M15` — Safe Conditional Edge Evaluator**  
-  Build a sandboxed expression evaluator (no `eval()` / `new Function()`) supporting operators (`==`, `!=`, `>`, `<`, `contains`) against step output/payload paths (e.g., `response.status == 200`).
-- [ ] **`M16` — Exponential Backoff with Full Jitter**  
+- [ ] **`M28` — Safe Conditional Edge Evaluator**  
+  Build a sandboxed expression evaluator (no `eval()` / `new Function()`) supporting operators (`==`, `!=`, `>`, `<`, `contains`) against step output/payload paths.
+- [ ] **`M29` — Exponential Backoff with Full Jitter**  
   Implement deterministic/testable `computeBackoffDelay(attempt, baseMs, capMs)` using `random(0, min(capMs, baseMs * 2^attempt))`.
-- [ ] **`M17` — SSRF URL & IP Blocklist Guard**  
+- [ ] **`M30` — SSRF URL & IP Blocklist Guard**  
   Implement `assertSafeWebhookUrl(url)` resolving DNS and rejecting loopback (`127.0.0.0/8`, `::1`), RFC1918 private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local/cloud metadata (`169.254.169.254`), and self-ingestion loops.
-- [ ] **`M18` — HMAC-SHA256 Signer & Constant-Time Verifier**  
+- [ ] **`M31` — HMAC-SHA256 Signer & Constant-Time Verifier**  
   Implement `signWebhookPayload(secret, timestamp, body)` returning `t=...,v1=...` and `verifyWebhookSignature(...)` using `crypto.timingSafeEqual` + 5-minute replay tolerance.
-- [ ] **`M19` — Phase 2 Unit Test Suite**  
+- [ ] **`M32` — Phase 4 Unit Test Suite**  
   Add comprehensive Vitest tests covering valid diamond DAGs, 2-node/3-node cycles, condition branching, jitter bounds, SSRF IP bypass vectors, and tampered HMAC signatures.
 
-> **Phase 2 Gate:** All Phase 2 Vitest unit tests 100% green → **Git Commit & Push**.
+> **Phase 4 Gate:** All Phase 4 Vitest unit tests 100% green → **Git Commit & Push**.
 
 ---
 
-## Phase 3: Fastify API Gateway, Workflow CRUD & Ingestion Engine (`M20`–`M26`)
+## Phase 5: Fastify API Gateway, Workflow CRUD & Ingestion Engine (`M33`–`M39`)
 
-- [ ] **`M20` — Fastify App Bootstrap & Observability Middleware**  
+- [ ] **`M33` — Fastify App Bootstrap & Observability Middleware**  
   Configure Fastify in `apps/api` with Pino structured JSON logging, request ID correlation, Zod validation error formatting, CORS, and `/health` check (DB + Redis).
-- [ ] **`M21` — Workspace / API Key Auth & Demo Sandbox Guard**  
+- [ ] **`M34` — Workspace / API Key Auth & Demo Sandbox Guard**  
   Implement API key verification middleware plus an explicit sandbox demo workspace mode for zero-login recruiter trials.
-- [ ] **`M22` — Workflow Authoring CRUD Endpoints**  
-  Build `POST /v1/workflows`, `GET /v1/workflows`, `GET /v1/workflows/:id`, `PATCH /v1/workflows/:id`, and `DELETE /v1/workflows/:id`, running Kahn DAG validation + SSRF validation before persisting.
-- [ ] **`M23` — BullMQ Queue Producer & Connection Manager**  
+- [ ] **`M35` — Workflow Authoring CRUD Endpoints**  
+  Build `POST /v1/workflows`, `GET /v1/workflows`, `GET /v1/workflows/:id`, `PATCH /v1/workflows/:id`, and `DELETE /v1/workflows/:id`, running Kahn DAG validation + SSRF check before persisting.
+- [ ] **`M36` — BullMQ Queue Producer & Connection Manager**  
   Configure shared BullMQ queue (`relayflow-steps`) over Redis with clean retry/removal policies and queue inspection utilities.
-- [ ] **`M24` — High-Throughput Atomic Ingestion (`POST /v1/ingest/:slug`)**  
+- [ ] **`M37` — High-Throughput Atomic Ingestion (`POST /v1/ingest/:slug`)**  
   Validate incoming payload with Zod, enforce atomic `Idempotency-Key` deduplication (Redis `SET NX EX` fast path + Postgres unique constraint fallback), persist `WorkflowRun`, enqueue root steps, and return `202 Accepted` (`runId`).
-- [ ] **`M25` — Built-in Mock Webhook Receiver (`POST /v1/mock-sink/:scenario`)**  
-  Add a configurable internal sink endpoint (supports artificial latency `ms`, probabilistic `500`/`429` error injection, and HMAC signature verification) for safe testing & chaos simulation.
-- [ ] **`M26` — Phase 3 API & Concurrency Integration Tests**  
+- [ ] **`M38` — Built-in Mock Webhook Receiver (`POST /v1/mock-sink/:scenario`)**  
+  Add a configurable internal sink endpoint (supports artificial latency `ms`, probabilistic `500`/`429` error injection, and HMAC verification) for safe testing & chaos demos.
+- [ ] **`M39` — Phase 5 API & Concurrency Integration Tests**  
   Use `Supertest` / Fastify `inject()` to test workflow validation errors, `202` ingestion, and a **50-parallel-request identical `Idempotency-Key` storm** proving exactly 1 `WorkflowRun` is created.
 
-> **Phase 3 Gate:** All API & parallel idempotency integration tests pass → **Git Commit & Push**.
+> **Phase 5 Gate:** All API & parallel idempotency integration tests pass → **Git Commit & Push**.
 
 ---
 
-## Phase 4: Distributed Worker Pool & Resilience Engine (`M27`–`M34`)
+## Phase 6: Distributed Worker Pool & Resilience Engine (`M40`–`M47`)
 
-- [ ] **`M27` — Stateless BullMQ Worker Bootstrap (`apps/worker`)**  
+- [ ] **`M40` — Stateless BullMQ Worker Bootstrap (`apps/worker`)**  
   Create multi-concurrency worker process with graceful `SIGINT`/`SIGTERM` draining so active HTTP requests finish cleanly before shutdown.
-- [ ] **`M28` — Atomic Redis Lua Token-Bucket Rate Limiter**  
+- [ ] **`M41` — Atomic Redis Lua Token-Bucket Rate Limiter**  
   Write `tokenBucket.lua` and TypeScript wrapper keyed per destination host/workflow; when tokens are exhausted, reschedule job cleanly with computed delay without counting it as a failure.
-- [ ] **`M29` — Circuit Breaker State Machine (`CLOSED → OPEN → HALF-OPEN`)**  
+- [ ] **`M42` — Circuit Breaker State Machine (`CLOSED → OPEN → HALF-OPEN`)**  
   Implement per-host sliding failure window in Redis synced with PostgreSQL `endpoint_health`; fail fast or defer when `OPEN`, probe single request after cooldown in `HALF-OPEN`, and reset on probe success.
-- [ ] **`M30` — Node Step Executors (`HTTP`, `TRANSFORM`, `DELAY`, `BRANCH`)**  
+- [ ] **`M43` — Node Step Executors (`HTTP`, `TRANSFORM`, `DELAY`, `BRANCH`)**  
   Implement modular step runners: `HTTP` (SSRF check + HMAC signature + AbortController timeout), `TRANSFORM` (JSON payload mapping), `DELAY` (delayed BullMQ job), and `BRANCH` (condition routing).
-- [ ] **`M31` — Retry Scheduler & Attempt Recorder**  
+- [ ] **`M44` — Retry Scheduler & Attempt Recorder**  
   Record every `StepAttempt` (`latencyMs`, `httpStatus`, `responseSnippet`, `errorMessage`) in Postgres; on retryable failure (`5xx`, `429`, network timeout), compute Full Jitter backoff and schedule next attempt.
-- [ ] **`M32` — Topological DAG Step Progression**  
+- [ ] **`M45` — Topological DAG Step Progression**  
   On step completion, evaluate outgoing edges from current node and enqueue eligible child steps; safely handle fan-out branches and mark `WorkflowRun` `SUCCEEDED` once all active branches complete.
-- [ ] **`M33` — Dead Letter Queue (DLQ) Capture & Partial Replay**  
+- [ ] **`M46` — Dead Letter Queue (DLQ) Capture & Partial Replay**  
   On retry exhaustion, mark run `DEAD_LETTER`, store execution snapshot in `dead_letter_jobs`, and build `POST /v1/dlq/:id/replay` (allowing optional payload/header override and resuming strictly from the failed node!).
-- [ ] **`M34` — Phase 4 End-to-End Worker Integration Tests**  
+- [ ] **`M47` — Phase 6 End-to-End Worker Integration Tests**  
   Verify against live Postgres, Redis, and Mock Sink: rate limiting under burst, backoff retries recovering from transient 500s, circuit breaker tripping & half-open recovery, DAG branching, and DLQ partial replay.
 
-> **Phase 4 Gate:** Full Worker & Resilience test suite passes → **Git Commit & Push**.
+> **Phase 6 Gate:** Full Worker & Resilience test suite passes → **Git Commit & Push**.
 
 ---
 
-## Phase 5: Real-Time Telemetry, WebSockets & Chaos API (`M35`–`M39`)
+## Phase 7: Real-Time Telemetry, WebSockets & Live UI Wiring (`M48`–`M52`)
 
-- [ ] **`M35` — Redis Pub/Sub Telemetry Publisher**  
-  Emit structured JSON trace events from `apps/worker` on every run/step state transition (`QUEUED`, `RUNNING`, `RATE_LIMITED`, `RETRY_SCHEDULED`, `CIRCUIT_OPEN`, `SUCCEEDED`, `DEAD_LETTER`).
-- [ ] **`M36` — WebSocket Live Streaming Gateway**  
-  Add `@fastify/websocket` route (`WS /v1/stream/runs/:runId` and `WS /v1/stream/live`) subscribing to Redis Pub/Sub and streaming real-time events to connected dashboards.
-- [ ] **`M37` — Trace Waterfall & DLQ Query Endpoints**  
-  Build `GET /v1/runs`, `GET /v1/runs/:runId/trace` (returns hierarchical step timeline + attempts), `GET /v1/dlq`, and `GET /v1/endpoints/health`.
-- [ ] **`M38` — Prometheus `/metrics` Endpoint**  
-  Expose live counters & gauges (`relayflow_jobs_ingested_total`, `relayflow_step_duration_ms`, `relayflow_queue_depth`, `relayflow_circuit_state`).
-- [ ] **`M39` — Chaos / Burst Simulator Endpoint (`POST /v1/simulator/burst`)**  
-  Build guarded burst trigger (caps max events per request e.g. `<= 500`, targets internal mock sink modes with configurable failure % and latency ms) + WebSocket/Trace Vitest checks.
+- [ ] **`M48` — Redis Pub/Sub Telemetry Publisher**  
+  Emit structured JSON trace events from `apps/worker` on every run/step state transition (`RUN_STARTED`, `STEP_STARTED`, `STEP_RATE_LIMITED`, `STEP_RETRY_SCHEDULED`, `STEP_CIRCUIT_OPEN`, `STEP_SUCCEEDED`, `RUN_SUCCEEDED`, `RUN_DEAD_LETTER`).
+- [ ] **`M49` — WebSocket Live Streaming Gateway & Trace/Chaos APIs**  
+  Add `@fastify/websocket` (`WS /v1/stream/runs/:runId` and `WS /v1/stream/live`), `GET /v1/runs`, `GET /v1/runs/:runId/trace`, `GET /v1/dlq`, `GET /v1/endpoints/health`, Prometheus `GET /metrics`, and guarded `POST /v1/simulator/burst`.
+- [ ] **`M50` — Connect `apps/web` to Live Fastify REST & WebSocket APIs**  
+  Switch `RelayFlowClient` in `apps/web` to live backend APIs + WebSocket streaming (with clean fallback notice if API is offline).
+- [ ] **`M51` — Full-Stack End-to-End Browser Verification**  
+  Verify live browser journey against Docker Postgres + Redis + Fastify API + BullMQ Worker: create/edit workflow in DAG Studio → trigger test run → watch live Trace Waterfall → launch Chaos Burst → watch Circuit Breaker trip → replay DLQ job.
+- [ ] **`M52` — Phase 7 Automated & E2E Tests**  
+  Verify WebSocket events, `/metrics` output, and live API+Worker+Web smoke tests pass with zero errors.
 
-> **Phase 5 Gate:** Live WebSocket stream, `/metrics`, & Chaos endpoint verified → **Git Commit & Push**.
-
----
-
-## Phase 6: Next.js Frontend Shell & Visual DAG Workflow Studio (`M40`–`M46`)
-
-- [ ] **`M40` — Next.js App Router & Design System Setup (`apps/web`)**  
-  Implement the **Swiss Hairline / Precision Workbench** design system ([DESIGN.md](./DESIGN.md) — Crisp Daylight default + Matte Obsidian toggle, zero gradients/neon/emojis, `tabular-nums` monospace telemetry), shared Zod API client, and WebSocket hook (`useLiveStream`).
-- [ ] **`M41` — Workspace Navigation & Overview Dashboard**  
-  Build responsive sidebar layout + Overview page showing live throughput, active queue depth, success rate, and endpoint circuit breaker status pills.
-- [ ] **`M42` — React Flow Visual DAG Canvas**  
-  Implement interactive node-based workflow editor with custom node cards (`Trigger`, `HTTP Webhook`, `Transform`, `Delay`, `Condition Branch`), animated edges, and minimap.
-- [ ] **`M43` — Client-Side Cycle Guard & Node Config Inspector**  
-  Prevent cyclic connections live on canvas using shared Kahn validator (`M13`) with clear toast feedback; build right-hand drawer to edit node URL, method, headers, rate limit RPS, retry policy, & edge conditions.
-- [ ] **`M44` — Save, Publish & Manual Trigger Drawer**  
-  Wire Studio to `POST/PATCH /v1/workflows` and add a *"Test Trigger"* JSON payload drawer that generates an `Idempotency-Key`, triggers `POST /v1/ingest/:slug`, and jumps straight to the live trace.
-- [ ] **`M45` — Workflow List & Templates Gallery**  
-  Display saved workflows, toggle active/paused status, and provide 1-click starter templates (*Payment Webhook Fan-out*, *Rate-Limited CRM Sync*, *Resilient Retry Demo*).
-- [ ] **`M46` — Phase 6 Build & Static Verification**  
-  Run `next build`, `tsc --noEmit`, ESLint, and verify creating/saving/triggering a DAG workflow cleanly in browser.
-
-> **Phase 6 Gate:** Clean Next.js production build + Studio workflow E2E check → **Git Commit & Push**.
-
----
-
-## Phase 7: Live Trace Waterfall, DLQ Replay Console & Chaos UI (`M47`–`M52`)
-
-- [ ] **`M47` — Live Runs Table & Filter Bar**  
-  Build searchable runs table with status pills (`RUNNING`, `RETRYING`, `SUCCEEDED`, `DEAD_LETTER`), workflow filter, and live WebSocket row updates.
-- [ ] **`M48` — Real-Time Execution Trace Waterfall**  
-  Render horizontal timeline/waterfall bars for each DAG step showing queue wait time, HTTP execution duration, retry gaps, and status transitions streaming live.
-- [ ] **`M49` — Step Attempt Inspector Drawer**  
-  Click any bar in the waterfall to inspect exact attempt details: outgoing headers (`X-RelayFlow-Sig`), JSON payload, HTTP status code, response body, latency, and backoff countdown.
-- [ ] **`M50` — Dead Letter Queue (DLQ) Inspector & 1-Click Replay UI**  
-  Build dedicated DLQ console listing failed runs with error root-cause, editable JSON payload/header modal, and **Replay from Failed Step** action button.
-- [ ] **`M51` — Zero-Login "Chaos & Load Simulator" Playground**  
-  Build flagship interactive simulator screen: configure Burst Size (`50–500`), Failure Injection (`0%–80%`), Latency (`0–1500ms`), and Rate Limit (`RPS`), click **"Launch Chaos Burst"**, and watch real-time queue drain, rate throttling, circuit breaker `CLOSED → OPEN → HALF-OPEN`, and DLQ recovery on one screen!
-- [ ] **`M52` — Full-Stack Browser E2E Verification**  
-  Verify the complete user journey end-to-end in a real browser (Studio edit → Trigger run → Live waterfall → Chaos burst → Circuit trip → DLQ replay).
-
-> **Phase 7 Gate:** Complete full-stack browser E2E verification passes → **Git Commit & Push**.
+> **Phase 7 Gate:** Live Full-Stack E2E (Next.js ↔ Fastify ↔ Worker ↔ Postgres/Redis) passes → **Git Commit & Push**.
 
 ---
 
@@ -220,11 +222,3 @@
   Run live smoke tests on the deployed URL, execute a live Chaos Burst on production, confirm CI badge is green, set GitHub repo description/topics/live URL, and pin **RelayFlow** as #1 repository on `Shaurya-agrawal782`.
 
 > **Phase 9 Gate:** Live demo URL + green GitHub Actions CI + verified tag `v1.0.0` → **Shipped.**
-
----
-
-## Suggested Work Rhythm
-
-- **Per Session:** Pick 1 Phase (or 3–4 modules), build + write tests + run verification + commit & push.
-- **No Skipping Gates:** If tests fail or TypeScript errors exist, fix them before moving to the next phase.
-- **Live Status Updates:** Check off `[x]` each module here as soon as its verification passes.
