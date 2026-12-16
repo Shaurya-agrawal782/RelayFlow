@@ -156,7 +156,7 @@
 ## Phase 6: Next.js Frontend Shell & Visual DAG Workflow Studio (`M40`–`M46`)
 
 - [ ] **`M40` — Next.js App Router & Design System Setup (`apps/web`)**  
-  Configure Next.js (TypeScript), Tailwind CSS, clean developer-tool dark/light aesthetic, shared Zod API client, and WebSocket hook (`useLiveStream`).
+  Implement the **Swiss Hairline / Precision Workbench** design system ([DESIGN.md](./DESIGN.md) — Crisp Daylight default + Matte Obsidian toggle, zero gradients/neon/emojis, `tabular-nums` monospace telemetry), shared Zod API client, and WebSocket hook (`useLiveStream`).
 - [ ] **`M41` — Workspace Navigation & Overview Dashboard**  
   Build responsive sidebar layout + Overview page showing live throughput, active queue depth, success rate, and endpoint circuit breaker status pills.
 - [ ] **`M42` — React Flow Visual DAG Canvas**  
