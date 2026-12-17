@@ -2,6 +2,8 @@
 
 > **Distributed Webhook & DAG Workflow Execution Engine** — Reliable event orchestration built with Fastify, BullMQ, Redis Lua scripting, PostgreSQL (Prisma), and Next.js + React Flow.
 
+**Live Workbench (Vercel):** [https://relayflow-woad.vercel.app](https://relayflow-woad.vercel.app) *(runs interactively with sandbox fallback when backend API is detached; connect [render.yaml](./render.yaml) + Neon + Upstash for live worker streaming)*
+
 [![RelayFlow CI](https://github.com/Shaurya-agrawal782/RelayFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/Shaurya-agrawal782/RelayFlow/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
