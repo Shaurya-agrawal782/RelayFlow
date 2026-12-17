@@ -13,15 +13,20 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit",
-    "migrate": "echo \"Prisma schema will be added in Phase 1 (M07-M11)\"",
-    "seed": "echo \"Prisma seed will be added in Phase 1 (M11)\""
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "generate": "prisma generate",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "migrate": "tsx ../../scripts/run-with-env.mjs prisma migrate dev",
+    "migrate:deploy": "tsx ../../scripts/run-with-env.mjs prisma migrate deploy",
+    "seed": "tsx --env-file=../../.env prisma/seed.ts",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@prisma/client": "^6.6.0",
     "@relayflow/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.13.10"
+    "@types/node": "^22.13.10",
+    "prisma": "^6.6.0"
   }
 }

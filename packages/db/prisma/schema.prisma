@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkflowNodeType {
+  TRIGGER
+  HTTP
+  TRANSFORM
+  DELAY
+  BRANCH
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  RETRYING
+  SUCCEEDED
+  DEAD_LETTER
+}
+
+enum AttemptStatus {
+  STARTED
+  SUCCEEDED
+  FAILED
+  RATE_LIMITED
+  CIRCUIT_OPEN
+}
+
+enum CircuitState {
+  CLOSED
+  OPEN
+  HALF_OPEN
+}
+
+model Workflow {
+  id           String         @id @default(cuid())
+  name         String
+  slug         String         @unique
+  description  String         @default("")
+  version      Int            @default(1)
+  isActive     Boolean        @default(true) @map("is_active")
+  rateLimitRps Int            @default(20) @map("rate_limit_rps")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  nodes        WorkflowNode[]
+  edges        WorkflowEdge[]
+  runs         WorkflowRun[]
+
+  @@map("workflows")
+}
+
+model WorkflowNode {
+  id         String           @id @default(cuid())
+  workflowId String           @map("workflow_id")
+  nodeKey    String           @map("node_key")
+  type       WorkflowNodeType
+  label      String
+  positionX  Float            @map("position_x")
+  positionY  Float            @map("position_y")
+  configJson Json             @default("{}") @map("config_json")
+  workflow   Workflow         @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@unique([workflowId, nodeKey])
+  @@index([workflowId])
+  @@map("workflow_nodes")
+}
+
+model WorkflowEdge {
+  id            String   @id @default(cuid())
+  workflowId    String   @map("workflow_id")
+  edgeKey       String   @map("edge_key")
+  sourceNodeKey String   @map("source_node_key")
+  targetNodeKey String   @map("target_node_key")
+  conditionExpr String?  @map("condition_expr")
+  workflow      Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@unique([workflowId, edgeKey])
+  @@index([workflowId])
+  @@map("workflow_edges")
+}
+
+model WorkflowRun {
+  id              String          @id @default(cuid())
+  workflowId      String          @map("workflow_id")
+  workflowVersion Int             @default(1) @map("workflow_version")
+  idempotencyKey  String          @map("idempotency_key")
+  payloadJson     Json            @map("payload_json")
+  status          RunStatus       @default(PENDING)
+  stepsTotal      Int             @default(0) @map("steps_total")
+  stepsCompleted  Int             @default(0) @map("steps_completed")
+  startedAt       DateTime        @default(now()) @map("started_at")
+  finishedAt      DateTime?       @map("finished_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  workflow        Workflow        @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  attempts        StepAttempt[]
+  deadLetterJobs  DeadLetterJob[]
+
+  @@unique([workflowId, idempotencyKey])
+  @@index([workflowId, status, startedAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@map("workflow_runs")
+}
+
+model StepAttempt {
+  id             String        @id @default(cuid())
+  runId          String        @map("run_id")
+  nodeKey        String        @map("node_key")
+  attemptNo      Int           @default(1) @map("attempt_no")
+  status         AttemptStatus
+  httpStatus     Int?          @map("http_status")
+  latencyMs      Int?          @map("latency_ms")
+  requestHeaders Json?         @map("request_headers")
+  requestBody    Json?         @map("request_body")
+  responseBody   Json?         @map("response_body")
+  errorMsg       String?       @map("error_msg")
+  nextRetryAt    DateTime?     @map("next_retry_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  run            WorkflowRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt])
+  @@index([runId, nodeKey, attemptNo])
+  @@map("step_attempts")
+}
+
+model EndpointHealth {
+  targetHost   String       @id @map("target_host")
+  circuitState CircuitState @default(CLOSED) @map("circuit_state")
+  failureCount Int          @default(0) @map("failure_count")
+  successCount Int          @default(0) @map("success_count")
+  failRatePct  Float        @default(0) @map("fail_rate_pct")
+  openedUntil  DateTime?    @map("opened_until")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  @@map("endpoint_health")
+}
+
+model DeadLetterJob {
+  id            String      @id @default(cuid())
+  runId         String      @map("run_id")
+  failedNodeKey String      @map("failed_node_key")
+  failureReason String      @map("failure_reason")
+  snapshotJson  Json        @map("snapshot_json")
+  replayedAt    DateTime?   @map("replayed_at")
+  replayCount   Int         @default(0) @map("replay_count")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  run           WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([createdAt(sort: Desc)])
+  @@map("dead_letter_jobs")
+}

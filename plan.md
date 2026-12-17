@@ -25,7 +25,7 @@
 | **Phase 0** | Repository, Monorepo & Local Infrastructure | `M01`–`M06` (6) | `[x] Done` | `chore(setup): initialize monorepo & docker infra` |
 | **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[x] Done` | `feat(web): build swiss hairline shell, overview & dag studio` |
 | **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[x] Done` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
-| **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[ ] Pending` | `feat(db): add prisma schema, migrations & seed` |
+| **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[x] Done` | `feat(db): add prisma schema, migrations & seed` |
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
@@ -96,17 +96,17 @@
 
 ## Phase 3: PostgreSQL Schema, Migrations & Seeding (`M20`–`M25`)
 
-- [ ] **`M20` — Prisma Client Package (`packages/db`)**  
+- [x] **`M20` — Prisma Client Package (`packages/db`)**  
   Initialize Prisma ORM with PostgreSQL datasource, singleton client export, and clean disconnect helpers.
-- [ ] **`M21` — Workflow Authoring Models**  
+- [x] **`M21` — Workflow Authoring Models**  
   Define `Workflow`, `WorkflowNode`, and `WorkflowEdge` models with foreign keys, cascading deletes, and JSON config fields.
-- [ ] **`M22` — Execution & Idempotency Models**  
+- [x] **`M22` — Execution & Idempotency Models**  
   Define `WorkflowRun` (with `@@unique([workflowId, idempotencyKey])` and status/createdAt indexes) and `StepAttempt` (attempt number, latency ms, HTTP status, error payload).
-- [ ] **`M23` — Resilience & DLQ Models**  
+- [x] **`M23` — Resilience & DLQ Models**  
   Define `EndpointHealth` (`targetHost` PK, `circuitState`, `failureCount`, `openedUntil`) and `DeadLetterJob` (`runId`, `failedNodeId`, `snapshotJson`, `replayCount`).
-- [ ] **`M24` — Initial Migration & Deterministic Seed (`prisma/seed.ts`)**  
+- [x] **`M24` — Initial Migration & Deterministic Seed (`prisma/seed.ts`)**  
   Generate SQL migration and seed realistic demo workflows (*Order Fulfillment Pipeline*, *Billing Sync*, *Chaos Stress Pipeline*).
-- [ ] **`M25` — Database Integration Tests**  
+- [x] **`M25` — Database Integration Tests**  
   Write Vitest tests against Docker Postgres verifying foreign keys, seed idempotency, and that duplicate `(workflowId, idempotencyKey)` inserts throw a unique constraint error (`P2002`).
 
 > **Phase 3 Gate:** `prisma migrate dev` + `prisma db seed` + DB Vitest tests pass → **Git Commit & Push**.
