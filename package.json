@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Distributed Webhook & DAG Workflow Execution Engine",
-  "packageManager": "pnpm@11.13.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=22.0.0",
     "pnpm": ">=10.0.0"

@@ -1,5 +1,5 @@
 FROM node:22-alpine AS base
-RUN apk add --no-cache openssl libc6-compat && corepack enable && corepack prepare pnpm@11.13.0 --activate
+RUN apk add --no-cache openssl libc6-compat && corepack enable && corepack prepare pnpm@11.29.1 --activate
 WORKDIR /app
 
 FROM base AS deps
