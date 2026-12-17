@@ -7,8 +7,9 @@ const { buildApiServer } = await import('./app.js');
 
 async function start() {
   const server = await buildApiServer();
+  const listenPort = Number(process.env.PORT) || server.env.API_PORT;
   await server.app.listen({
-    port: server.env.API_PORT,
+    port: listenPort,
     host: server.env.API_HOST,
   });
 

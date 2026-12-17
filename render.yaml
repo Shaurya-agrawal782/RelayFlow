@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: relayflow-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    preDeployCommand: pnpm --filter @relayflow/db exec prisma migrate deploy && pnpm --filter @relayflow/db seed
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: HMAC_MASTER_SECRET
+        generateValue: true
+      - key: RELAYFLOW_API_KEY
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: CHAOS_MAX_BURST
+        value: "500"
+
+  - type: worker
+    name: relayflow-worker
+    runtime: docker
+    dockerfilePath: ./apps/worker/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: HMAC_MASTER_SECRET
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: WORKER_CONCURRENCY
+        value: "10"

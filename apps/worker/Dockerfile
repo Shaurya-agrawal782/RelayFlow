@@ -16,7 +16,7 @@ COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
 COPY packages/db ./packages/db
 COPY apps/worker ./apps/worker
-RUN pnpm --filter @relayflow/shared build && pnpm --filter @relayflow/db build && pnpm --filter @relayflow/worker build
+RUN pnpm --filter @relayflow/shared build && (pnpm --filter @relayflow/db build || pnpm --filter @relayflow/db build) && pnpm --filter @relayflow/worker build
 
 FROM base AS runner
 ENV NODE_ENV=production

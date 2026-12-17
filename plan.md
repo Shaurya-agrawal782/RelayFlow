@@ -31,7 +31,7 @@
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[x] Done` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[x] Done` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[x] Done` | `perf(bench): add sweeper & verified k6 benchmarks` |
-| **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[ ] Pending` | `chore(release): ci/cd, readme & live deployment` |
+| **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[~] In Progress (M57–M58 Done)` | `chore(release): ci/cd, readme & live deployment` |
 
 ---
 
@@ -212,9 +212,9 @@
 
 ## Phase 9: GitHub CI/CD, Documentation & Production Cloud Deployment (`M57`–`M60`)
 
-- [ ] **`M57` — GitHub Actions CI Pipeline (`.github/workflows/ci.yml`)**  
+- [x] **`M57` — GitHub Actions CI Pipeline (`.github/workflows/ci.yml`)**  
   Automate `pnpm typecheck`, `pnpm lint`, Postgres 16 + Redis 7 service containers, Prisma migrations, Vitest unit & integration suites, and Next.js build check on every push/PR.
-- [ ] **`M58` — Production Dockerfiles & Flagship `README.md`**  
+- [x] **`M58` — Production Dockerfiles & Flagship `README.md`**  
   Create multi-stage Dockerfiles for `apps/api` and `apps/worker`; write an engineer-grade `README.md` with architecture diagram, local 1-command setup, demo screenshots/GIF, and verified `k6` metrics (zero clutter files!).
 - [ ] **`M59` — Cloud Production Deployment**  
   Deploy `apps/web` to **Vercel**, `apps/api` + `apps/worker` to **Render / Fly.io**, PostgreSQL to **Neon / Supabase**, and Redis to **Upstash** with production environment variables & CORS locked down.
