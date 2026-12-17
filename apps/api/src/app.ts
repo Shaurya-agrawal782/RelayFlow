@@ -6,6 +6,7 @@ import { SsrfBlockedError } from '@relayflow/shared/security';
 import { ZodError } from 'zod';
 import { createAuthPreHandler } from './plugins/auth.js';
 import { createQueueRuntime, type QueueRuntime } from './queue/producer.js';
+import { registerDlqRoutes } from './routes/dlq.js';
 import { registerIngestRoutes } from './routes/ingest.js';
 import { registerMockSinkRoutes } from './routes/mock-sink.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
@@ -13,6 +14,7 @@ import { registerWorkflowRoutes } from './routes/workflows.js';
 export interface BuildAppOptions {
   env?: ApiEnv;
   logger?: boolean;
+  queueName?: string;
 }
 
 export interface RelayFlowApiServer {
@@ -41,7 +43,7 @@ export async function buildApiServer(
     credentials: true,
   });
 
-  const queueRuntime = createQueueRuntime(env.REDIS_URL);
+  const queueRuntime = createQueueRuntime(env.REDIS_URL, options.queueName);
   const authPreHandler = createAuthPreHandler(env);
 
   app.setErrorHandler((err, _request, reply) => {
@@ -105,6 +107,7 @@ export async function buildApiServer(
 
   await registerWorkflowRoutes(app, { env, authPreHandler });
   await registerIngestRoutes(app, { queueRuntime, authPreHandler });
+  await registerDlqRoutes(app, { queueRuntime, authPreHandler });
   await registerMockSinkRoutes(app, { env });
 
   return {

@@ -107,6 +107,18 @@ export const TELEMETRY_CHANNELS = {
   runChannel: (runId: string) => `relayflow:telemetry:run:${runId}`,
 } as const;
 
+export const DAG_REDIS_KEYS = {
+  ttlSec: 604_800,
+  runKeys: (runId: string) => ({
+    inflight: `rf:run:${runId}:inflight`,
+    enqueued: `rf:run:${runId}:enqueued`,
+    resolved: `rf:run:${runId}:resolved`,
+    executed: `rf:run:${runId}:executed`,
+    takenEdges: `rf:run:${runId}:taken_edges`,
+    failed: `rf:run:${runId}:failed`,
+  }),
+} as const;
+
 export interface StepJobPayload {
   runId: string;
   workflowId: string;
@@ -121,5 +133,11 @@ export interface StepJobPayload {
   overrideHeaders?: Record<string, string>;
   /** True when resuming from DLQ failed node (skips upstream steps). */
   isReplay?: boolean;
+  /** Optional replay generation counter to avoid BullMQ jobId collisions across replays. */
+  replayCount?: number;
+  /** Bounded consecutive deferrals due to rate limiting. */
+  rateLimitDeferrals?: number;
+  /** Bounded consecutive deferrals due to OPEN circuit breaker. */
+  circuitDeferrals?: number;
 }
 

@@ -28,7 +28,7 @@
 | **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[x] Done` | `feat(db): add prisma schema, migrations & seed` |
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[x] Done` | `feat(core): add dag engine, jitter, ssrf & hmac` |
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[x] Done` | `feat(api): add workflow crud, ingestion & mock sink` |
-| **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
+| **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[x] Done` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[ ] Pending` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[ ] Pending` | `perf(bench): add sweeper & verified k6 benchmarks` |
 | **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[ ] Pending` | `chore(release): ci/cd, readme & live deployment` |
@@ -157,21 +157,21 @@
 
 ## Phase 6: Distributed Worker Pool & Resilience Engine (`M40`–`M47`)
 
-- [ ] **`M40` — Stateless BullMQ Worker Bootstrap (`apps/worker`)**  
+- [x] **`M40` — Stateless BullMQ Worker Bootstrap (`apps/worker`)**  
   Create multi-concurrency worker process with graceful `SIGINT`/`SIGTERM` draining so active HTTP requests finish cleanly before shutdown.
-- [ ] **`M41` — Atomic Redis Lua Token-Bucket Rate Limiter**  
+- [x] **`M41` — Atomic Redis Lua Token-Bucket Rate Limiter**  
   Write `tokenBucket.lua` and TypeScript wrapper keyed per destination host/workflow; when tokens are exhausted, reschedule job cleanly with computed delay without counting it as a failure.
-- [ ] **`M42` — Circuit Breaker State Machine (`CLOSED → OPEN → HALF-OPEN`)**  
+- [x] **`M42` — Circuit Breaker State Machine (`CLOSED → OPEN → HALF-OPEN`)**  
   Implement per-host sliding failure window in Redis synced with PostgreSQL `endpoint_health`; fail fast or defer when `OPEN`, probe single request after cooldown in `HALF-OPEN`, and reset on probe success.
-- [ ] **`M43` — Node Step Executors (`HTTP`, `TRANSFORM`, `DELAY`, `BRANCH`)**  
+- [x] **`M43` — Node Step Executors (`HTTP`, `TRANSFORM`, `DELAY`, `BRANCH`)**  
   Implement modular step runners: `HTTP` (SSRF check + HMAC signature + AbortController timeout), `TRANSFORM` (JSON payload mapping), `DELAY` (delayed BullMQ job), and `BRANCH` (condition routing).
-- [ ] **`M44` — Retry Scheduler & Attempt Recorder**  
+- [x] **`M44` — Retry Scheduler & Attempt Recorder**  
   Record every `StepAttempt` (`latencyMs`, `httpStatus`, `responseSnippet`, `errorMessage`) in Postgres; on retryable failure (`5xx`, `429`, network timeout), compute Full Jitter backoff and schedule next attempt.
-- [ ] **`M45` — Topological DAG Step Progression**  
+- [x] **`M45` — Topological DAG Step Progression**  
   On step completion, evaluate outgoing edges from current node and enqueue eligible child steps; safely handle fan-out branches and mark `WorkflowRun` `SUCCEEDED` once all active branches complete.
-- [ ] **`M46` — Dead Letter Queue (DLQ) Capture & Partial Replay**  
+- [x] **`M46` — Dead Letter Queue (DLQ) Capture & Partial Replay**  
   On retry exhaustion, mark run `DEAD_LETTER`, store execution snapshot in `dead_letter_jobs`, and build `POST /v1/dlq/:id/replay` (allowing optional payload/header override and resuming strictly from the failed node!).
-- [ ] **`M47` — Phase 6 End-to-End Worker Integration Tests**  
+- [x] **`M47` — Phase 6 End-to-End Worker Integration Tests**  
   Verify against live Postgres, Redis, and Mock Sink: rate limiting under burst, backoff retries recovering from transient 500s, circuit breaker tripping & half-open recovery, DAG branching, and DLQ partial replay.
 
 > **Phase 6 Gate:** Full Worker & Resilience test suite passes → **Git Commit & Push**.

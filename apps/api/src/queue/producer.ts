@@ -10,14 +10,17 @@ export interface QueueRuntime {
   close: () => Promise<void>;
 }
 
-export function createQueueRuntime(redisUrl: string): QueueRuntime {
+export function createQueueRuntime(
+  redisUrl: string,
+  queueName: string = QUEUE_NAMES.STEPS,
+): QueueRuntime {
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
     lazyConnect: false,
   });
 
-  const stepsQueue = new Queue<StepJobPayload>(QUEUE_NAMES.STEPS, {
+  const stepsQueue = new Queue<StepJobPayload>(queueName, {
     connection: redis,
     defaultJobOptions: {
       removeOnComplete: { age: 3600, count: 1000 },

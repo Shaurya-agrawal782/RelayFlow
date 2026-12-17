@@ -27,6 +27,10 @@ export const workerEnvSchema = baseEnvSchema.extend({
     .string()
     .min(32, 'HMAC_MASTER_SECRET must be at least 32 characters long'),
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
 });
 

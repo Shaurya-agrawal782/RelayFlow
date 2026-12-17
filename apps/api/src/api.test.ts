@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDb, prisma } from '@relayflow/db';
-import { parseApiEnv } from '@relayflow/shared';
+import { DAG_REDIS_KEYS, parseApiEnv } from '@relayflow/shared';
 import { SIGNATURE_HEADER_NAME, signWebhookPayload } from '@relayflow/shared/security';
 import { buildApiServer, type RelayFlowApiServer } from './app.js';
 import { loadEnvIfMissing } from './lib/env.js';
@@ -202,5 +202,127 @@ describe('RelayFlow Fastify API & Concurrency Integration', () => {
       payload,
     });
     expect(chaosFail.statusCode).toBe(503);
+  });
+
+  it('replays DLQ jobs strictly from failedNodeKey via POST /v1/dlq/:id/replay', async () => {
+    const wfRes = await server.app.inject({
+      method: 'POST',
+      url: '/v1/workflows',
+      headers: { 'x-api-key': server.env.RELAYFLOW_API_KEY },
+      payload: {
+        name: 'DLQ Replay API Test',
+        slug: `${testSlug}-dlq-replay`,
+        nodes: [
+          { id: 'n1', type: 'TRIGGER', label: 'Trigger', position: { x: 0, y: 0 }, config: {} },
+          { id: 'n2', type: 'TRANSFORM', label: 'Transform', position: { x: 0, y: 100 }, config: {} },
+          {
+            id: 'n3',
+            type: 'HTTP',
+            label: 'Failing Sink',
+            position: { x: 0, y: 200 },
+            config: { url: `${server.env.PUBLIC_API_URL}/v1/mock-sink/healthy` },
+          },
+        ],
+        edges: [
+          { id: 'e1', source: 'n1', target: 'n2' },
+          { id: 'e2', source: 'n2', target: 'n3' },
+        ],
+      },
+    });
+    expect(wfRes.statusCode).toBe(201);
+    const wf = wfRes.json().workflow as { id: string; slug: string };
+    createdWorkflowIds.push(wf.id);
+
+    const run = await prisma.workflowRun.create({
+      data: {
+        workflowId: wf.id,
+        workflowVersion: 1,
+        idempotencyKey: `dlq_api_${Date.now()}`,
+        payloadJson: { orderId: 'ord_dlq_1', valid: false },
+        status: 'DEAD_LETTER',
+        stepsTotal: 3,
+        stepsCompleted: 2,
+        finishedAt: new Date(),
+      },
+    });
+    createdRunIds.push(run.id);
+
+    const keys = DAG_REDIS_KEYS.runKeys(run.id);
+    await server.queueRuntime.redis
+      .multi()
+      .sadd(keys.enqueued, 'n1', 'n2', 'n3')
+      .sadd(keys.resolved, 'n1', 'n2', 'n3')
+      .sadd(keys.executed, 'n1', 'n2')
+      .set(keys.failed, '1')
+      .exec();
+
+    await prisma.stepAttempt.createMany({
+      data: [
+        { runId: run.id, nodeKey: 'n1', attemptNo: 1, status: 'SUCCEEDED', latencyMs: 1 },
+        { runId: run.id, nodeKey: 'n2', attemptNo: 1, status: 'SUCCEEDED', latencyMs: 2 },
+        {
+          runId: run.id,
+          nodeKey: 'n3',
+          attemptNo: 1,
+          status: 'FAILED',
+          httpStatus: 503,
+          errorMsg: 'Simulated failure',
+        },
+      ],
+    });
+
+    const dlq = await prisma.deadLetterJob.create({
+      data: {
+        runId: run.id,
+        failedNodeKey: 'n3',
+        failureReason: 'Simulated failure',
+        snapshotJson: {
+          inputPayload: { orderId: 'ord_dlq_1', transformed: true },
+          rootPayload: { orderId: 'ord_dlq_1', valid: false },
+        },
+      },
+    });
+
+    const replayRes = await server.app.inject({
+      method: 'POST',
+      url: `/v1/dlq/${dlq.id}/replay`,
+      headers: { 'x-api-key': server.env.RELAYFLOW_API_KEY },
+      payload: {
+        overridePayload: { orderId: 'ord_dlq_1', fixed: true },
+        overrideHeaders: { 'x-override-test': 'active' },
+      },
+    });
+
+    expect(replayRes.statusCode).toBe(202);
+    const replayBody = replayRes.json();
+    expect(replayBody.resumeFromNodeKey).toBe('n3');
+    expect(replayBody.attemptNo).toBe(2);
+    expect(replayBody.replayCount).toBe(1);
+    expect(replayBody.status).toBe('RUNNING');
+
+    const updatedRun = await prisma.workflowRun.findUnique({ where: { id: run.id } });
+    expect(updatedRun?.status).toBe('RUNNING');
+    expect(updatedRun?.stepsCompleted).toBe(2);
+
+    const updatedDlq = await prisma.deadLetterJob.findUnique({ where: { id: dlq.id } });
+    expect(updatedDlq?.replayCount).toBe(1);
+    expect(updatedDlq?.replayedAt).not.toBeNull();
+
+    const enqueuedJobs = await server.queueRuntime.stepsQueue.getJobs(['waiting', 'delayed', 'active']);
+    const runReplayJobs = enqueuedJobs.filter((j) => j.data.runId === run.id);
+    expect(runReplayJobs).toHaveLength(1);
+    expect(runReplayJobs[0]?.data.nodeKey).toBe('n3');
+    expect(runReplayJobs[0]?.data.isReplay).toBe(true);
+    expect(runReplayJobs[0]?.data.inputPayload).toMatchObject({ fixed: true });
+    expect(runReplayJobs[0]?.data.overrideHeaders).toMatchObject({ 'x-override-test': 'active' });
+
+    await server.queueRuntime.redis.del(
+      keys.inflight,
+      keys.enqueued,
+      keys.resolved,
+      keys.executed,
+      keys.takenEdges,
+      keys.failed,
+    );
   });
 });
