@@ -18,7 +18,7 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "migrate": "tsx ../../scripts/run-with-env.mjs prisma migrate dev",
     "migrate:deploy": "tsx ../../scripts/run-with-env.mjs prisma migrate deploy",
-    "seed": "tsx --env-file=../../.env prisma/seed.ts",
+    "seed": "tsx prisma/seed.ts",
     "test": "vitest run"
   },
   "dependencies": {

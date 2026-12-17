@@ -1,4 +1,7 @@
+import './load-env.js';
 import { prisma, disconnectDb } from '../src/index.js';
+
+const mockSinkBaseUrl = (process.env.PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
 async function seed() {
   const workflows = [
@@ -33,7 +36,7 @@ async function seed() {
           positionX: 220,
           positionY: 340,
           configJson: {
-            url: 'http://localhost:4000/v1/mock-sink/healthy',
+            url: `${mockSinkBaseUrl}/v1/mock-sink/healthy`,
             method: 'POST',
             timeoutMs: 3000,
             contentType: 'application/json',
@@ -50,7 +53,7 @@ async function seed() {
           positionX: 220,
           positionY: 475,
           configJson: {
-            url: 'http://localhost:4000/v1/mock-sink/healthy',
+            url: `${mockSinkBaseUrl}/v1/mock-sink/healthy`,
             method: 'POST',
             timeoutMs: 2000,
             contentType: 'application/json',
@@ -103,7 +106,7 @@ async function seed() {
           positionX: 220,
           positionY: 340,
           configJson: {
-            url: 'http://localhost:4000/v1/mock-sink/flaky',
+            url: `${mockSinkBaseUrl}/v1/mock-sink/flaky`,
             method: 'POST',
             timeoutMs: 4000,
             contentType: 'application/json',
@@ -147,7 +150,7 @@ async function seed() {
           positionX: 220,
           positionY: 230,
           configJson: {
-            url: 'http://localhost:4000/v1/mock-sink/chaos',
+            url: `${mockSinkBaseUrl}/v1/mock-sink/chaos`,
             method: 'POST',
             timeoutMs: 2500,
             contentType: 'application/json',
