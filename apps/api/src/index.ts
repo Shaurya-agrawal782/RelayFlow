@@ -1,6 +1,29 @@
-import { parseApiEnv } from '@relayflow/shared';
+import { loadEnvIfMissing } from './lib/env.js';
 
-export function bootstrapPlaceholder() {
-  const env = parseApiEnv(process.env);
-  return { service: 'relayflow-api', port: env.API_PORT };
+loadEnvIfMissing();
+
+const { disconnectDb } = await import('@relayflow/db');
+const { buildApiServer } = await import('./app.js');
+
+async function start() {
+  const server = await buildApiServer();
+  await server.app.listen({
+    port: server.env.API_PORT,
+    host: server.env.API_HOST,
+  });
+
+  const shutdown = async (signal: string) => {
+    server.app.log.info({ signal }, 'Shutting down RelayFlow API server...');
+    await server.close();
+    await disconnectDb();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
+
+start().catch((err) => {
+  console.error('Failed to start RelayFlow API:', err);
+  process.exit(1);
+});

@@ -27,7 +27,7 @@
 | **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[x] Done` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
 | **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[x] Done` | `feat(db): add prisma schema, migrations & seed` |
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[x] Done` | `feat(core): add dag engine, jitter, ssrf & hmac` |
-| **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
+| **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[x] Done` | `feat(api): add workflow crud, ingestion & mock sink` |
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[ ] Pending` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[ ] Pending` | `perf(bench): add sweeper & verified k6 benchmarks` |
@@ -136,19 +136,19 @@
 
 ## Phase 5: Fastify API Gateway, Workflow CRUD & Ingestion Engine (`M33`–`M39`)
 
-- [ ] **`M33` — Fastify App Bootstrap & Observability Middleware**  
+- [x] **`M33` — Fastify App Bootstrap & Observability Middleware**  
   Configure Fastify in `apps/api` with Pino structured JSON logging, request ID correlation, Zod validation error formatting, CORS, and `/health` check (DB + Redis).
-- [ ] **`M34` — Workspace / API Key Auth & Demo Sandbox Guard**  
+- [x] **`M34` — Workspace / API Key Auth & Demo Sandbox Guard**  
   Implement API key verification middleware plus an explicit sandbox demo workspace mode for zero-login recruiter trials.
-- [ ] **`M35` — Workflow Authoring CRUD Endpoints**  
+- [x] **`M35` — Workflow Authoring CRUD Endpoints**  
   Build `POST /v1/workflows`, `GET /v1/workflows`, `GET /v1/workflows/:id`, `PATCH /v1/workflows/:id`, and `DELETE /v1/workflows/:id`, running Kahn DAG validation + SSRF check before persisting.
-- [ ] **`M36` — BullMQ Queue Producer & Connection Manager**  
+- [x] **`M36` — BullMQ Queue Producer & Connection Manager**  
   Configure shared BullMQ queue (`relayflow-steps`) over Redis with clean retry/removal policies and queue inspection utilities.
-- [ ] **`M37` — High-Throughput Atomic Ingestion (`POST /v1/ingest/:slug`)**  
+- [x] **`M37` — High-Throughput Atomic Ingestion (`POST /v1/ingest/:slug`)**  
   Validate incoming payload with Zod, enforce atomic `Idempotency-Key` deduplication (Redis `SET NX EX` fast path + Postgres unique constraint fallback), persist `WorkflowRun`, enqueue root steps, and return `202 Accepted` (`runId`).
-- [ ] **`M38` — Built-in Mock Webhook Receiver (`POST /v1/mock-sink/:scenario`)**  
+- [x] **`M38` — Built-in Mock Webhook Receiver (`POST /v1/mock-sink/:scenario`)**  
   Add a configurable internal sink endpoint (supports artificial latency `ms`, probabilistic `500`/`429` error injection, and HMAC verification) for safe testing & chaos demos.
-- [ ] **`M39` — Phase 5 API & Concurrency Integration Tests**  
+- [x] **`M39` — Phase 5 API & Concurrency Integration Tests**  
   Use `Supertest` / Fastify `inject()` to test workflow validation errors, `202` ingestion, and a **50-parallel-request identical `Idempotency-Key` storm** proving exactly 1 `WorkflowRun` is created.
 
 > **Phase 5 Gate:** All API & parallel idempotency integration tests pass → **Git Commit & Push**.

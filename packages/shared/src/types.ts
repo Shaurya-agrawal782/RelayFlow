@@ -97,3 +97,29 @@ export interface TraceEvent {
   httpStatus?: number;
   message?: string;
 }
+
+export const QUEUE_NAMES = {
+  STEPS: 'relayflow-steps',
+} as const;
+
+export const TELEMETRY_CHANNELS = {
+  LIVE_EVENTS: 'relayflow:telemetry:live',
+  runChannel: (runId: string) => `relayflow:telemetry:run:${runId}`,
+} as const;
+
+export interface StepJobPayload {
+  runId: string;
+  workflowId: string;
+  workflowSlug: string;
+  nodeKey: string;
+  attemptNo: number;
+  /** Payload carried into this step (transformed or root event payload). */
+  inputPayload: Record<string, unknown>;
+  /** Original root event payload for condition evaluation. */
+  rootPayload: Record<string, unknown>;
+  /** Optional header overrides (e.g., from DLQ replay). */
+  overrideHeaders?: Record<string, string>;
+  /** True when resuming from DLQ failed node (skips upstream steps). */
+  isReplay?: boolean;
+}
+
