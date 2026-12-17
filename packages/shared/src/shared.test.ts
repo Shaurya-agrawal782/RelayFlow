@@ -30,6 +30,21 @@ describe('Environment & Shared Schema Validation', () => {
     ).toThrow(/HMAC_MASTER_SECRET/);
   });
 
+  it('falls back PUBLIC_API_URL to RENDER_EXTERNAL_URL when unset', () => {
+    const withRender = parseApiEnv({
+      ...validEnv,
+      RENDER_EXTERNAL_URL: 'https://relayflow-api.onrender.com',
+    });
+    expect(withRender.PUBLIC_API_URL).toBe('https://relayflow-api.onrender.com');
+
+    const withExplicit = parseWorkerEnv({
+      ...validEnv,
+      PUBLIC_API_URL: 'https://api.relayflow.example.com',
+      RENDER_EXTERNAL_URL: 'https://relayflow-api.onrender.com',
+    });
+    expect(withExplicit.PUBLIC_API_URL).toBe('https://api.relayflow.example.com');
+  });
+
   it('validates createWorkflowSchema slug and nodes', () => {
     const parsed = createWorkflowSchema.parse({
       name: 'Order Pipeline',

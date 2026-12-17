@@ -41,20 +41,26 @@ function formatZodErrors(issues: z.ZodIssue[]): string {
   return issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`).join('; ');
 }
 
-export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
-  const result = apiEnvSchema.safeParse(raw);
+function parseEnvWithPublicFallback<T extends z.ZodTypeAny>(
+  schema: T,
+  label: string,
+  raw: Record<string, string | undefined>,
+): z.infer<T> {
+  const normalized = {
+    ...raw,
+    PUBLIC_API_URL: raw.PUBLIC_API_URL || raw.RENDER_EXTERNAL_URL,
+  };
+  const result = schema.safeParse(normalized);
   if (!result.success) {
-    throw new Error(`Invalid API environment configuration: ${formatZodErrors(result.error.issues)}`);
+    throw new Error(`Invalid ${label} environment configuration: ${formatZodErrors(result.error.issues)}`);
   }
   return result.data;
 }
 
+export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
+  return parseEnvWithPublicFallback(apiEnvSchema, 'API', raw);
+}
+
 export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerEnv {
-  const result = workerEnvSchema.safeParse(raw);
-  if (!result.success) {
-    throw new Error(
-      `Invalid Worker environment configuration: ${formatZodErrors(result.error.issues)}`,
-    );
-  }
-  return result.data;
+  return parseEnvWithPublicFallback(workerEnvSchema, 'Worker', raw);
 }

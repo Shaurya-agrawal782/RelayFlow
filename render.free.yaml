@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: relayflow-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile.free
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGIN
+        value: https://relayflow-woad.vercel.app,https://relayflow-shauryagrawq-6527s-projects.vercel.app
+      - key: HMAC_MASTER_SECRET
+        generateValue: true
+      - key: RELAYFLOW_API_KEY
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: WORKER_CONCURRENCY
+        value: "5"
+      - key: CHAOS_MAX_BURST
+        value: "200"
+      - key: RUN_DB_INIT_ON_START
+        value: "true"

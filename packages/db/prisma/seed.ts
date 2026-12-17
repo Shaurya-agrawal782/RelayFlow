@@ -1,7 +1,11 @@
 import './load-env.js';
 import { prisma, disconnectDb } from '../src/index.js';
 
-const mockSinkBaseUrl = (process.env.PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+const mockSinkBaseUrl = (
+  process.env.PUBLIC_API_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  'http://localhost:4000'
+).replace(/\/+$/, '');
 
 async function seed() {
   const workflows = [
