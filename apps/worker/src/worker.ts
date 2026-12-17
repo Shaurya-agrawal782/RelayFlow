@@ -18,6 +18,10 @@ import {
   createTokenBucketRateLimiter,
   type TokenBucketRateLimiter,
 } from './resilience/rateLimiter.js';
+import {
+  createTelemetryPublisher,
+  type TelemetryPublisher,
+} from './telemetry/publisher.js';
 
 export interface CreateStepWorkerOptions {
   env?: WorkerEnv;
@@ -40,6 +44,7 @@ export interface StepWorkerRuntime {
   rateLimiter: TokenBucketRateLimiter;
   circuitBreaker: CircuitBreaker;
   dagTracker: DagTracker;
+  telemetry: TelemetryPublisher;
   logger: Logger;
   waitUntilReady: () => Promise<void>;
   close: () => Promise<void>;
@@ -83,6 +88,7 @@ export function createStepWorker(options: CreateStepWorkerOptions = {}): StepWor
   const rateLimiter = createTokenBucketRateLimiter(opsRedis);
   const circuitBreaker = createCircuitBreaker(opsRedis, options.circuitBreakerOptions);
   const dagTracker = createDagTracker(opsRedis);
+  const telemetry = createTelemetryPublisher(opsRedis, logger);
 
   const worker = new Worker<StepJobPayload>(
     queueName,
@@ -93,6 +99,7 @@ export function createStepWorker(options: CreateStepWorkerOptions = {}): StepWor
         rateLimiter,
         circuitBreaker,
         dagTracker,
+        telemetry,
         logger,
         fetchImpl: options.fetchImpl,
         maxRateLimitDeferrals: options.maxRateLimitDeferrals,
@@ -128,6 +135,7 @@ export function createStepWorker(options: CreateStepWorkerOptions = {}): StepWor
     rateLimiter,
     circuitBreaker,
     dagTracker,
+    telemetry,
     logger,
     async waitUntilReady() {
       await Promise.all([worker.waitUntilReady(), stepsQueue.waitUntilReady()]);

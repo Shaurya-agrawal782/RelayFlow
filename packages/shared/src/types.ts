@@ -64,6 +64,7 @@ export const chaosBurstSchema = z.object({
   failureRatePct: z.coerce.number().min(0).max(100).default(30),
   targetLatencyMs: z.coerce.number().int().min(0).max(5000).default(80),
   rateLimitRps: z.coerce.number().int().min(1).max(500).default(25),
+  targetHost: z.string().min(1).max(255).optional(),
 });
 
 export const dlqReplaySchema = z.object({
@@ -81,7 +82,9 @@ export type DlqReplayInput = z.infer<typeof dlqReplaySchema>;
 export interface TraceEvent {
   runId: string;
   workflowId: string;
+  workflowSlug?: string;
   nodeId: string;
+  nodeType?: WorkflowNodeType;
   attemptNo: number;
   eventType:
     | 'RUN_STARTED'
@@ -95,7 +98,87 @@ export interface TraceEvent {
   timestamp: string;
   latencyMs?: number;
   httpStatus?: number;
+  targetHost?: string;
+  circuitState?: CircuitState;
+  burstId?: string;
   message?: string;
+}
+
+export interface WorkflowRecordDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  version: number;
+  isActive: boolean;
+  rateLimitRps: number;
+  nodes: WorkflowNodeInput[];
+  edges: WorkflowEdgeInput[];
+  updatedAt: string;
+}
+
+export interface EndpointHealthDto {
+  host: string;
+  circuitState: CircuitState;
+  failRatePct: number;
+  failureCount?: number;
+  successCount?: number;
+  cooldownSec?: number;
+}
+
+export interface TraceAttemptSpanDto {
+  id: string;
+  stepTitle: string;
+  nodeId: string;
+  kind: 'STEP' | 'BACKOFF';
+  label: string;
+  startMs: number;
+  durationMs: number;
+  status: 'SUCCEEDED' | 'FAILED' | 'BACKOFF';
+  httpStatus?: number;
+  resultText: string;
+  requestMethod?: string;
+  requestUrl?: string;
+  headers?: Record<string, string>;
+  requestBody?: Record<string, unknown>;
+  responseBody?: Record<string, unknown>;
+  latencyBreakdown?: { connectMs: number; ttfbMs: number; bodyMs: number };
+}
+
+export interface WorkflowRunDto {
+  id: string;
+  workflowId: string;
+  workflowSlug: string;
+  workflowVersion: number;
+  idempotencyKey: string;
+  status: RunStatus;
+  stepsCompleted: number;
+  stepsTotal: number;
+  retriesUsed: number;
+  maxRetries: number;
+  durationMs: number;
+  timestampUtc: string;
+  spans: TraceAttemptSpanDto[];
+}
+
+export interface DlqJobDto {
+  id: string;
+  runId: string;
+  workflowSlug: string;
+  failedNodeId: string;
+  failedNodeType: string;
+  failureReason: string;
+  attempts: number;
+  maxAttempts: number;
+  lastAttemptUtc: string;
+  originalPayload: Record<string, unknown>;
+  replayed?: boolean;
+}
+
+export interface OverviewMetricsDto {
+  eventsPerMin: number;
+  successRatePct: number;
+  queueDepth: number;
 }
 
 export const QUEUE_NAMES = {

@@ -1,78 +1,16 @@
 import type {
-  CircuitState,
-  RunStatus,
-  WorkflowEdgeInput,
-  WorkflowNodeInput,
+  DlqJobDto,
+  EndpointHealthDto,
+  TraceAttemptSpanDto,
+  WorkflowRecordDto,
+  WorkflowRunDto,
 } from '@relayflow/shared';
 
-export interface WorkflowRecord {
-  id: string;
-  slug: string;
-  name: string;
-  description: string;
-  version: number;
-  isActive: boolean;
-  rateLimitRps: number;
-  nodes: WorkflowNodeInput[];
-  edges: WorkflowEdgeInput[];
-  updatedAt: string;
-}
-
-export interface EndpointHealthRecord {
-  host: string;
-  circuitState: CircuitState;
-  failRatePct: number;
-  cooldownSec?: number;
-}
-
-export interface TraceAttemptSpan {
-  id: string;
-  stepTitle: string;
-  nodeId: string;
-  kind: 'STEP' | 'BACKOFF';
-  label: string;
-  startMs: number;
-  durationMs: number;
-  status: 'SUCCEEDED' | 'FAILED' | 'BACKOFF';
-  httpStatus?: number;
-  resultText: string;
-  requestMethod?: string;
-  requestUrl?: string;
-  headers?: Record<string, string>;
-  requestBody?: Record<string, unknown>;
-  responseBody?: Record<string, unknown>;
-  latencyBreakdown?: { connectMs: number; ttfbMs: number; bodyMs: number };
-}
-
-export interface WorkflowRunRecord {
-  id: string;
-  workflowId: string;
-  workflowSlug: string;
-  workflowVersion: number;
-  idempotencyKey: string;
-  status: RunStatus;
-  stepsCompleted: number;
-  stepsTotal: number;
-  retriesUsed: number;
-  maxRetries: number;
-  durationMs: number;
-  timestampUtc: string;
-  spans: TraceAttemptSpan[];
-}
-
-export interface DlqJobRecord {
-  id: string;
-  runId: string;
-  workflowSlug: string;
-  failedNodeId: string;
-  failedNodeType: string;
-  failureReason: string;
-  attempts: number;
-  maxAttempts: number;
-  lastAttemptUtc: string;
-  originalPayload: Record<string, unknown>;
-  replayed?: boolean;
-}
+export type WorkflowRecord = WorkflowRecordDto;
+export type EndpointHealthRecord = EndpointHealthDto;
+export type TraceAttemptSpan = TraceAttemptSpanDto;
+export type WorkflowRunRecord = WorkflowRunDto;
+export type DlqJobRecord = DlqJobDto;
 
 export const INITIAL_WORKFLOWS: WorkflowRecord[] = [
   {

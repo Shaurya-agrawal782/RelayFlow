@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, GitBranch, Plus } from 'lucide-react';
@@ -10,10 +11,17 @@ import { useRelayFlowStore } from '@/lib/relayflow-store';
 export default function WorkflowsPage() {
   const router = useRouter();
   const { workflows, toggleWorkflowActive, createWorkflowFromTemplate } = useRelayFlowStore();
+  const [creating, setCreating] = useState(false);
 
-  const handleCreate = (template: 'fanout' | 'retry' | 'blank') => {
-    const created = createWorkflowFromTemplate(template);
-    router.push(`/workflows/${created.id}`);
+  const handleCreate = async (template: 'fanout' | 'retry' | 'blank') => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const created = await createWorkflowFromTemplate(template);
+      router.push(`/workflows/${created.id}`);
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -148,7 +156,7 @@ export default function WorkflowsPage() {
                     v{wf.version}
                   </td>
                   <td className="px-4 py-3">
-                    <button type="button" onClick={() => toggleWorkflowActive(wf.id)} title="Toggle status">
+                    <button type="button" onClick={() => void toggleWorkflowActive(wf.id)} title="Toggle status">
                       <StatusBadge status={wf.isActive ? 'PUBLISHED' : 'PAUSED'} />
                     </button>
                   </td>

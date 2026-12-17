@@ -8,11 +8,16 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useRelayFlowStore } from '@/lib/relayflow-store';
 
 export default function OverviewPage() {
-  const { runs, endpoints, eventsPerMin, successRatePct } = useRelayFlowStore();
+  const {
+    runs,
+    endpoints,
+    eventsPerMin,
+    successRatePct,
+    queueDepth,
+    backendStatus,
+    wsConnected,
+  } = useRelayFlowStore();
 
-  const activeQueueDepth = runs.filter(
-    (r) => r.status === 'PENDING' || r.status === 'RUNNING' || r.status === 'RETRYING',
-  ).length + 13;
   const openCircuits = endpoints.filter((e) => e.circuitState === 'OPEN').length;
 
   return (
@@ -54,7 +59,7 @@ export default function OverviewPage() {
           />
           <KpiCard
             label="Queue depth"
-            value={String(activeQueueDepth)}
+            value={String(queueDepth)}
             unit="queued"
             subtext="Across all hosts"
           />
@@ -124,9 +129,18 @@ export default function OverviewPage() {
               >
                 <span
                   className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--rf-green)' }}
+                  style={{
+                    backgroundColor:
+                      backendStatus === 'live' && wsConnected
+                        ? 'var(--rf-green)'
+                        : 'var(--rf-amber)',
+                  }}
                 />
-                Streaming
+                {backendStatus === 'live'
+                  ? wsConnected
+                    ? 'Streaming'
+                    : 'Synced'
+                  : 'Fallback'}
               </span>
               <Link
                 href="/runs"

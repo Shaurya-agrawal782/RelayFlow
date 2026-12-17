@@ -28,14 +28,25 @@ interface TelemetrySnapshot {
 }
 
 export default function ChaosSimulatorPage() {
-  const { endpoints, appendChaosRuns } = useRelayFlowStore();
+  const {
+    backendStatus,
+    endpoints,
+    runs,
+    telemetryFeed,
+    launchChaosBurst,
+    appendChaosRuns,
+  } = useRelayFlowStore();
 
-  const [targetHost, setTargetHost] = useState<string>('api.fulfillment.io');
-  const [burstSize, setBurstSize] = useState<number>(250);
+  const [targetHost, setTargetHost] = useState<string>('localhost:4000');
+  const [burstSize, setBurstSize] = useState<number>(60);
   const [failureRatePct, setFailureRatePct] = useState<number>(35);
-  const [targetLatencyMs, setTargetLatencyMs] = useState<number>(120);
+  const [targetLatencyMs, setTargetLatencyMs] = useState<number>(100);
   const [rateLimitRps, setRateLimitRps] = useState<number>(20);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [activeBurstId, setActiveBurstId] = useState<string | null>(null);
+  const [activeBurstRunIds, setActiveBurstRunIds] = useState<string[]>([]);
+  const [activeSandboxHost, setActiveSandboxHost] = useState<string>('localhost:4000');
+  const [burstError, setBurstError] = useState<string | null>(null);
 
   const [circuitState, setCircuitState] = useState<CircuitState>('HALF_OPEN');
   const [transitions, setTransitions] = useState<{
@@ -89,15 +100,144 @@ export default function ChaosSimulatorPage() {
     };
   }, []);
 
-  const handleLaunchBurst = () => {
+  // Live WebSocket + DB run synchronization for active Chaos Burst
+  useEffect(() => {
+    if (backendStatus !== 'live' || !activeBurstId) return;
+
+    const matchingEvents = telemetryFeed.filter(
+      (ev) =>
+        ev.burstId === activeBurstId || activeBurstRunIds.includes(ev.runId),
+    );
+    const runIdSet = new Set(activeBurstRunIds);
+    const burstRuns = runs.filter((r) => runIdSet.has(r.id));
+
+    const rateLimitedRunIds = new Set(
+      matchingEvents
+        .filter((e) => e.eventType === 'STEP_RATE_LIMITED')
+        .map((e) => e.runId),
+    );
+    const retryingNow = burstRuns.filter((r) => r.status === 'RETRYING').length;
+    const succeededNow = burstRuns.filter((r) => r.status === 'SUCCEEDED').length;
+    const deadNow = burstRuns.filter((r) => r.status === 'DEAD_LETTER').length;
+    const total = activeBurstRunIds.length || burstSize;
+    const queuedNow = Math.max(0, total - succeededNow - deadNow - retryingNow);
+
+    setTelemetry({
+      burstId: activeBurstId,
+      total,
+      queued: queuedNow,
+      rateLimited: rateLimitedRunIds.size,
+      retrying: retryingNow,
+      succeeded: succeededNow,
+      deadLetter: deadNow,
+    });
+
+    const liveEndpoint = endpoints.find((e) => e.host === activeSandboxHost);
+    if (liveEndpoint) {
+      setCircuitState(liveEndpoint.circuitState);
+      if (liveEndpoint.circuitState === 'OPEN') {
+        setTransitions((prev) => ({
+          ...prev,
+          openAt: prev.openAt === '—' ? new Date().toISOString().slice(11, 23) : prev.openAt,
+        }));
+      } else if (liveEndpoint.circuitState === 'HALF_OPEN') {
+        setTransitions((prev) => ({
+          ...prev,
+          halfOpenAt:
+            prev.halfOpenAt === '—' ? new Date().toISOString().slice(11, 23) : prev.halfOpenAt,
+        }));
+      }
+    }
+
+    if (matchingEvents.length > 0) {
+      const interesting = matchingEvents
+        .filter((e) => e.eventType !== 'STEP_STARTED')
+        .slice(0, 12)
+        .map((e, idx) => ({
+          id: `${e.runId}_${e.eventType}_${e.attemptNo}_${idx}`,
+          timeUtc: e.timestamp.slice(11, 23),
+          tone:
+            e.eventType === 'RUN_DEAD_LETTER' || e.eventType === 'STEP_CIRCUIT_OPEN'
+              ? ('red' as const)
+              : e.eventType === 'STEP_RATE_LIMITED' || e.eventType === 'STEP_RETRY_SCHEDULED'
+                ? ('amber' as const)
+                : ('green' as const),
+          message: e.message ?? e.eventType,
+          runId: e.runId,
+        }));
+      if (interesting.length > 0) {
+        setActivity(interesting);
+      }
+    }
+
+    if (isRunning && total > 0 && succeededNow + deadNow >= total) {
+      setIsRunning(false);
+    }
+  }, [
+    backendStatus,
+    activeBurstId,
+    activeBurstRunIds,
+    activeSandboxHost,
+    burstSize,
+    telemetryFeed,
+    runs,
+    endpoints,
+    isRunning,
+  ]);
+
+  const handleLaunchBurst = async () => {
     if (isRunning) return;
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+    setBurstError(null);
     setIsRunning(true);
+
+    const nowUtc = () => new Date().toISOString().slice(11, 23);
+
+    if (backendStatus === 'live') {
+      try {
+        const res = await launchChaosBurst({
+          burstSize,
+          failureRatePct,
+          targetLatencyMs,
+          rateLimitRps,
+          targetHost,
+        });
+        if (res) {
+          setActiveBurstId(res.burstId);
+          setActiveBurstRunIds(res.runIds);
+          setActiveSandboxHost(res.targetHost);
+          setCircuitState('CLOSED');
+          setTransitions({ closedAt: nowUtc(), openAt: '—', halfOpenAt: '—' });
+          setTelemetry({
+            burstId: res.burstId,
+            total: res.queuedCount,
+            queued: res.queuedCount,
+            rateLimited: 0,
+            retrying: 0,
+            succeeded: 0,
+            deadLetter: 0,
+          });
+          setActivity([
+            {
+              id: `live_launch_${Date.now()}`,
+              timeUtc: nowUtc(),
+              tone: 'amber',
+              message: `Dispatched ${res.queuedCount} BullMQ jobs to ${res.targetHost} (${rateLimitRps} rps)`,
+              runId: res.runIds[0],
+            },
+          ]);
+          return;
+        }
+      } catch (err) {
+        setBurstError(err instanceof Error ? err.message : 'Failed to launch chaos burst.');
+        setIsRunning(false);
+        return;
+      }
+    }
 
     const burstNum = Math.floor(42 + Math.random() * 900);
     const burstId = `burst_${burstNum}`;
-    const nowUtc = () => new Date().toISOString().slice(11, 23);
 
     const expectedDead = Math.max(
       1,
@@ -406,11 +546,20 @@ export default function ChaosSimulatorPage() {
                     color: 'var(--rf-ink)',
                   }}
                 >
-                  {endpoints.map((ep) => (
-                    <option key={ep.host} value={ep.host}>
-                      {ep.host}
-                    </option>
-                  ))}
+                  {endpoints.length === 0 ? (
+                    <option value="localhost:4000">localhost:4000</option>
+                  ) : (
+                    <>
+                      {!endpoints.some((e) => e.host === 'localhost:4000') && (
+                        <option value="localhost:4000">localhost:4000 (Mock Sink)</option>
+                      )}
+                      {endpoints.map((ep) => (
+                        <option key={ep.host} value={ep.host}>
+                          {ep.host}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -430,15 +579,15 @@ export default function ChaosSimulatorPage() {
                 </div>
                 <input
                   type="range"
-                  min={50}
+                  min={10}
                   max={500}
-                  step={10}
+                  step={5}
                   value={burstSize}
                   onChange={(e) => setBurstSize(Number(e.target.value))}
                   className="w-full accent-[var(--rf-cobalt)]"
                 />
                 <div className="font-mono-num mt-1 flex justify-between text-[11px]" style={{ color: 'var(--rf-muted)' }}>
-                  <span>50</span>
+                  <span>10</span>
                   <span>500</span>
                 </div>
               </div>
@@ -534,7 +683,7 @@ export default function ChaosSimulatorPage() {
             <div className="mt-6">
               <button
                 type="button"
-                onClick={handleLaunchBurst}
+                onClick={() => void handleLaunchBurst()}
                 disabled={isRunning}
                 className="flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-[13px] font-semibold text-white transition-opacity disabled:opacity-60"
                 style={{ backgroundColor: 'var(--rf-cobalt)' }}
@@ -543,6 +692,11 @@ export default function ChaosSimulatorPage() {
                 <span>{isRunning ? 'Streaming Chaos Burst...' : 'Launch Chaos Burst'}</span>
                 {!isRunning && <ArrowRight className="h-4 w-4" />}
               </button>
+              {burstError && (
+                <p className="mt-2 text-center text-[11.5px]" style={{ color: 'var(--rf-red-text)' }}>
+                  {burstError}
+                </p>
+              )}
               <p className="mt-2 text-center text-[11px]" style={{ color: 'var(--rf-muted)' }}>
                 Sandbox traffic only. Production is not affected.
               </p>

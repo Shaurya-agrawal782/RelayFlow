@@ -175,7 +175,15 @@ export function TraceWaterfallView({ run }: { run: WorkflowRunRecord }) {
 
             {/* Rows */}
             <div>
-              {run.spans.map((span) => {
+              {run.spans.length === 0 ? (
+                <div
+                  className="px-4 py-8 text-center text-[12.5px]"
+                  style={{ color: 'var(--rf-muted)' }}
+                >
+                  Waiting for worker step execution spans...
+                </div>
+              ) : (
+                run.spans.map((span) => {
                 const isSelected = selectedSpan?.id === span.id;
                 const leftPct = (span.startMs / maxAxisMs) * 100;
                 const widthPct = Math.max(1.8, (span.durationMs / maxAxisMs) * 100);
@@ -253,7 +261,8 @@ export function TraceWaterfallView({ run }: { run: WorkflowRunRecord }) {
                     </div>
                   </button>
                 );
-              })}
+              })
+              )}
             </div>
 
             <div

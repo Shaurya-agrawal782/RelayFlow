@@ -27,7 +27,7 @@ interface AppShellProps {
 export function AppShell({ breadcrumbs, children }: AppShellProps) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
-  const { dlqJobs } = useRelayFlowStore();
+  const { dlqJobs, backendStatus, wsConnected, refreshAll } = useRelayFlowStore();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navItems = [
@@ -254,9 +254,24 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
             <span className="font-mono-num flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--rf-secondary)' }}>
               <span
                 className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--rf-green)' }}
+                style={{
+                  backgroundColor:
+                    backendStatus === 'live'
+                      ? wsConnected
+                        ? 'var(--rf-green)'
+                        : 'var(--rf-amber)'
+                      : backendStatus === 'connecting'
+                        ? 'var(--rf-amber)'
+                        : 'var(--rf-muted)',
+                }}
               />
-              WS Live · 12ms
+              {backendStatus === 'live'
+                ? wsConnected
+                  ? 'WS Live'
+                  : 'API Live'
+                : backendStatus === 'connecting'
+                  ? 'Connecting...'
+                  : 'Offline Fallback'}
             </span>
             <Link
               href="/simulator"
@@ -274,7 +289,35 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto">{children}</main>
+        <main className="flex-1 overflow-auto">
+          {backendStatus === 'offline' && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2 text-[12px]"
+              style={{
+                backgroundColor: 'var(--rf-subtle)',
+                borderColor: 'var(--rf-line)',
+                color: 'var(--rf-secondary)',
+              }}
+            >
+              <span>
+                Backend API offline — displaying local sandbox fallback data until server is reachable.
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshAll()}
+                className="font-mono-num rounded-[4px] border px-2 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--rf-surface)',
+                  borderColor: 'var(--rf-line)',
+                  color: 'var(--rf-ink)',
+                }}
+              >
+                Retry connection
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

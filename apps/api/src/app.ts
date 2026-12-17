@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
 import { Prisma, prisma } from '@relayflow/db';
 import { parseApiEnv, type ApiEnv } from '@relayflow/shared';
 import { SsrfBlockedError } from '@relayflow/shared/security';
@@ -8,8 +9,13 @@ import { createAuthPreHandler } from './plugins/auth.js';
 import { createQueueRuntime, type QueueRuntime } from './queue/producer.js';
 import { registerDlqRoutes } from './routes/dlq.js';
 import { registerIngestRoutes } from './routes/ingest.js';
+import { registerMetricsRoutes } from './routes/metrics.js';
 import { registerMockSinkRoutes } from './routes/mock-sink.js';
+import { registerRunRoutes } from './routes/runs.js';
+import { registerSimulatorRoutes } from './routes/simulator.js';
+import { registerStreamRoutes } from './routes/stream.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
+import { createTelemetryHub, type TelemetryHub } from './telemetry/pubsub.js';
 
 export interface BuildAppOptions {
   env?: ApiEnv;
@@ -21,6 +27,7 @@ export interface RelayFlowApiServer {
   app: FastifyInstance;
   env: ApiEnv;
   queueRuntime: QueueRuntime;
+  telemetryHub: TelemetryHub;
   close: () => Promise<void>;
 }
 
@@ -40,10 +47,15 @@ export async function buildApiServer(
 
   await app.register(cors, {
     origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });
 
+  await app.register(websocket);
+
   const queueRuntime = createQueueRuntime(env.REDIS_URL, options.queueName);
+  const telemetryHub = createTelemetryHub(env.REDIS_URL);
+  await telemetryHub.waitUntilReady();
   const authPreHandler = createAuthPreHandler(env);
 
   app.setErrorHandler((err, _request, reply) => {
@@ -108,13 +120,19 @@ export async function buildApiServer(
   await registerWorkflowRoutes(app, { env, authPreHandler });
   await registerIngestRoutes(app, { queueRuntime, authPreHandler });
   await registerDlqRoutes(app, { queueRuntime, authPreHandler });
+  await registerRunRoutes(app, { queueRuntime });
+  await registerMetricsRoutes(app, { queueRuntime });
+  await registerSimulatorRoutes(app, { env, queueRuntime, authPreHandler });
+  await registerStreamRoutes(app, { env, telemetryHub });
   await registerMockSinkRoutes(app, { env });
 
   return {
     app,
     env,
     queueRuntime,
+    telemetryHub,
     async close() {
+      await telemetryHub.close();
       await app.close();
       await queueRuntime.close();
     },

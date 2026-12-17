@@ -11,6 +11,7 @@ import type { Logger } from 'pino';
 import { executeStep } from '../executors/index.js';
 import type { CircuitBreaker } from '../resilience/circuitBreaker.js';
 import type { TokenBucketRateLimiter } from '../resilience/rateLimiter.js';
+import type { TelemetryPublisher } from '../telemetry/publisher.js';
 import { recordStepAttempt } from './attemptRecorder.js';
 import type { DagTracker } from './dagTracker.js';
 
@@ -20,6 +21,7 @@ export interface DagRunnerDeps {
   rateLimiter: TokenBucketRateLimiter;
   circuitBreaker: CircuitBreaker;
   dagTracker: DagTracker;
+  telemetry?: TelemetryPublisher;
   logger: Logger;
   fetchImpl?: typeof fetch;
   /** Cap consecutive rate-limit deferrals per step before failing (default 200). */
@@ -28,6 +30,20 @@ export interface DagRunnerDeps {
   maxCircuitDeferrals?: number;
   /** Deterministic RNG hook for testing retry backoff calculation. */
   rng?: () => number;
+}
+
+function extractTargetHost(config: Record<string, unknown>): string | undefined {
+  if (typeof config.url !== 'string') return undefined;
+  try {
+    return new URL(config.url).host;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractBurstId(rootPayload: Record<string, unknown>): string | undefined {
+  const val = rootPayload._burstId ?? rootPayload.burstId ?? rootPayload.burst_id;
+  return typeof val === 'string' && val.length > 0 ? val : undefined;
 }
 
 async function captureDeadLetter(params: {
@@ -115,11 +131,36 @@ export async function processStepJob(
 
   await deps.dagTracker.ensureNodeTracked(runId, nodeKey);
 
+  const burstId = extractBurstId(job.data.rootPayload);
+  const emit = async (
+    partial: Parameters<TelemetryPublisher['publish']>[0] extends infer E
+      ? Omit<E, 'runId' | 'workflowId' | 'workflowSlug' | 'nodeId' | 'attemptNo' | 'timestamp' | 'burstId'>
+      : never,
+  ) => {
+    if (!deps.telemetry) return;
+    await deps.telemetry.publish({
+      runId,
+      workflowId,
+      workflowSlug,
+      nodeId: nodeKey,
+      attemptNo,
+      burstId,
+      timestamp: new Date().toISOString(),
+      ...partial,
+    });
+  };
+
   if (run.status === 'PENDING' || run.status === 'RETRYING') {
     await prisma.workflowRun.updateMany({
       where: { id: runId, status: { in: ['PENDING', 'RETRYING'] } },
       data: { status: 'RUNNING', finishedAt: null },
     });
+    if (run.status === 'PENDING') {
+      await emit({
+        eventType: 'RUN_STARTED',
+        message: `Run ${runId} started on workflow ${workflowSlug}`,
+      });
+    }
   }
 
   const node = run.workflow.nodes.find((n) => n.nodeKey === nodeKey);
@@ -143,8 +184,22 @@ export async function processStepJob(
       payload: job.data,
       dagTracker: deps.dagTracker,
     });
+    await emit({
+      eventType: 'RUN_DEAD_LETTER',
+      message: errorMessage,
+    });
     return;
   }
+
+  const nodeConfig = (node.configJson ?? {}) as Record<string, unknown>;
+  const targetHost = extractTargetHost(nodeConfig);
+
+  await emit({
+    eventType: 'STEP_STARTED',
+    nodeType: node.type,
+    targetHost,
+    message: `Executing ${node.type} step "${node.label}" (attempt #${attemptNo})`,
+  });
 
   const result = await executeStep({
     runId,
@@ -154,7 +209,7 @@ export async function processStepJob(
     nodeKey: node.nodeKey,
     nodeLabel: node.label,
     nodeType: node.type,
-    config: (node.configJson ?? {}) as Record<string, unknown>,
+    config: nodeConfig,
     attemptNo,
     inputPayload: job.data.inputPayload,
     rootPayload: job.data.rootPayload,
@@ -198,6 +253,12 @@ export async function processStepJob(
         payload: job.data,
         dagTracker: deps.dagTracker,
       });
+      await emit({
+        eventType: 'RUN_DEAD_LETTER',
+        nodeType: node.type,
+        targetHost: result.targetHost,
+        message: `${result.errorMessage} (max deferrals exceeded)`,
+      });
       return;
     }
 
@@ -209,6 +270,14 @@ export async function processStepJob(
       status: result.reason,
       errorMsg: result.errorMessage,
       nextRetryAt,
+    });
+
+    await emit({
+      eventType: result.reason === 'RATE_LIMITED' ? 'STEP_RATE_LIMITED' : 'STEP_CIRCUIT_OPEN',
+      nodeType: node.type,
+      targetHost: result.targetHost,
+      circuitState: result.reason === 'CIRCUIT_OPEN' ? 'OPEN' : undefined,
+      message: result.errorMessage,
     });
 
     if (result.reason === 'CIRCUIT_OPEN') {
@@ -278,6 +347,20 @@ export async function processStepJob(
         data: { status: 'RETRYING' },
       });
 
+      const cbSnapshot = targetHost
+        ? await deps.circuitBreaker.getSnapshot(targetHost)
+        : undefined;
+
+      await emit({
+        eventType: 'STEP_RETRY_SCHEDULED',
+        nodeType: node.type,
+        httpStatus: result.httpStatus,
+        latencyMs: result.latencyMs,
+        targetHost,
+        circuitState: cbSnapshot?.circuitState,
+        message: `${result.errorMessage}; scheduled attempt #${nextAttemptNo} in ${delayMs}ms`,
+      });
+
       const replaySeg = job.data.replayCount ? `_r${job.data.replayCount}` : '';
       await deps.stepsQueue.add(
         'execute-step',
@@ -323,6 +406,20 @@ export async function processStepJob(
       payload: job.data,
       dagTracker: deps.dagTracker,
     });
+
+    const cbSnapshot = targetHost
+      ? await deps.circuitBreaker.getSnapshot(targetHost)
+      : undefined;
+
+    await emit({
+      eventType: 'RUN_DEAD_LETTER',
+      nodeType: node.type,
+      httpStatus: result.httpStatus,
+      latencyMs: result.latencyMs,
+      targetHost,
+      circuitState: cbSnapshot?.circuitState,
+      message: result.errorMessage,
+    });
     return;
   }
 
@@ -337,6 +434,20 @@ export async function processStepJob(
     requestHeaders: result.requestHeaders,
     requestBody: result.requestBody,
     responseBody: result.responseBody,
+  });
+
+  const cbSnapshotOnOk = targetHost
+    ? await deps.circuitBreaker.getSnapshot(targetHost)
+    : undefined;
+
+  await emit({
+    eventType: 'STEP_SUCCEEDED',
+    nodeType: node.type,
+    httpStatus: result.httpStatus,
+    latencyMs: result.latencyMs,
+    targetHost,
+    circuitState: cbSnapshotOnOk?.circuitState,
+    message: `Step "${node.label}" completed${result.httpStatus ? ` (${result.httpStatus})` : ''}`,
   });
 
   const conditionContext = {
@@ -407,6 +518,14 @@ export async function processStepJob(
         finishedAt: new Date(),
         stepsTotal: completion.executedCount,
       },
+    });
+    await emit({
+      eventType: 'RUN_SUCCEEDED',
+      nodeType: node.type,
+      httpStatus: result.httpStatus,
+      latencyMs: result.latencyMs,
+      targetHost,
+      message: `Run ${runId} completed (${completion.executedCount} steps)`,
     });
   }
 }

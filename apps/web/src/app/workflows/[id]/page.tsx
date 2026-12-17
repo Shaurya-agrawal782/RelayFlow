@@ -12,8 +12,18 @@ export default function WorkflowStudioPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { getWorkflow } = useRelayFlowStore();
+  const { getWorkflow, backendStatus } = useRelayFlowStore();
   const workflow = getWorkflow(id);
+
+  if (!workflow && backendStatus === 'connecting') {
+    return (
+      <AppShell breadcrumbs={[{ label: 'Workflows', href: '/workflows' }, { label: id }]}>
+        <div className="p-8 text-[13px]" style={{ color: 'var(--rf-secondary)' }}>
+          Loading workflow...
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!workflow) {
     return (

@@ -29,7 +29,7 @@
 | **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[x] Done` | `feat(core): add dag engine, jitter, ssrf & hmac` |
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[x] Done` | `feat(api): add workflow crud, ingestion & mock sink` |
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[x] Done` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
-| **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[ ] Pending` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
+| **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[x] Done` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[ ] Pending` | `perf(bench): add sweeper & verified k6 benchmarks` |
 | **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[ ] Pending` | `chore(release): ci/cd, readme & live deployment` |
 
@@ -180,15 +180,15 @@
 
 ## Phase 7: Real-Time Telemetry, WebSockets & Live UI Wiring (`M48`–`M52`)
 
-- [ ] **`M48` — Redis Pub/Sub Telemetry Publisher**  
+- [x] **`M48` — Redis Pub/Sub Telemetry Publisher**  
   Emit structured JSON trace events from `apps/worker` on every run/step state transition (`RUN_STARTED`, `STEP_STARTED`, `STEP_RATE_LIMITED`, `STEP_RETRY_SCHEDULED`, `STEP_CIRCUIT_OPEN`, `STEP_SUCCEEDED`, `RUN_SUCCEEDED`, `RUN_DEAD_LETTER`).
-- [ ] **`M49` — WebSocket Live Streaming Gateway & Trace/Chaos APIs**  
+- [x] **`M49` — WebSocket Live Streaming Gateway & Trace/Chaos APIs**  
   Add `@fastify/websocket` (`WS /v1/stream/runs/:runId` and `WS /v1/stream/live`), `GET /v1/runs`, `GET /v1/runs/:runId/trace`, `GET /v1/dlq`, `GET /v1/endpoints/health`, Prometheus `GET /metrics`, and guarded `POST /v1/simulator/burst`.
-- [ ] **`M50` — Connect `apps/web` to Live Fastify REST & WebSocket APIs**  
+- [x] **`M50` — Connect `apps/web` to Live Fastify REST & WebSocket APIs**  
   Switch `RelayFlowClient` in `apps/web` to live backend APIs + WebSocket streaming (with clean fallback notice if API is offline).
-- [ ] **`M51` — Full-Stack End-to-End Browser Verification**  
+- [x] **`M51` — Full-Stack End-to-End Browser Verification**  
   Verify live browser journey against Docker Postgres + Redis + Fastify API + BullMQ Worker: create/edit workflow in DAG Studio → trigger test run → watch live Trace Waterfall → launch Chaos Burst → watch Circuit Breaker trip → replay DLQ job.
-- [ ] **`M52` — Phase 7 Automated & E2E Tests**  
+- [x] **`M52` — Phase 7 Automated & E2E Tests**  
   Verify WebSocket events, `/metrics` output, and live API+Worker+Web smoke tests pass with zero errors.
 
 > **Phase 7 Gate:** Live Full-Stack E2E (Next.js ↔ Fastify ↔ Worker ↔ Postgres/Redis) passes → **Git Commit & Push**.

@@ -13,6 +13,7 @@ export default function DlqPage() {
   const [candidateText, setCandidateText] = useState<string>('');
   const [isEditingJson, setIsEditingJson] = useState<boolean>(false);
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [isReplaying, setIsReplaying] = useState<boolean>(false);
   const [replayedRunId, setReplayedRunId] = useState<string | null>(null);
 
   const selectedJob = useMemo(
@@ -49,17 +50,32 @@ export default function DlqPage() {
     return count;
   }, [originalLines, candidateLines]);
 
-  const handleReplay = () => {
-    if (!selectedJob) return;
+  const handleReplay = async () => {
+    if (!selectedJob || isReplaying) return;
+    let parsed: Record<string, unknown>;
     try {
-      const parsed = JSON.parse(candidateText) as Record<string, unknown>;
-      setJsonError(null);
-      const replayed = replayDlqJob(selectedJob.id, parsed);
-      if (replayed) {
-        setReplayedRunId(replayed.id);
-      }
+      parsed = JSON.parse(candidateText) as Record<string, unknown>;
     } catch {
       setJsonError('Invalid JSON payload. Fix syntax before replaying.');
+      return;
+    }
+
+    setJsonError(null);
+    setIsReplaying(true);
+    try {
+      const replayed = await replayDlqJob(selectedJob.id, parsed);
+      if (replayed) {
+        setReplayedRunId(replayed.runId);
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    } catch (err) {
+      setJsonError(
+        err instanceof Error ? err.message : 'Failed to enqueue DLQ partial replay.',
+      );
+    } finally {
+      setIsReplaying(false);
     }
   };
 
@@ -380,11 +396,12 @@ export default function DlqPage() {
               </div>
               <button
                 type="button"
-                onClick={handleReplay}
-                className="inline-flex h-9 items-center gap-2 rounded-[6px] px-4 text-[13px] font-semibold text-white"
+                onClick={() => void handleReplay()}
+                disabled={isReplaying}
+                className="inline-flex h-9 items-center gap-2 rounded-[6px] px-4 text-[13px] font-semibold text-white disabled:opacity-50"
                 style={{ backgroundColor: 'var(--rf-cobalt)' }}
               >
-                <span>Replay from Failed Step</span>
+                <span>{isReplaying ? 'Replaying...' : 'Replay from Failed Step'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

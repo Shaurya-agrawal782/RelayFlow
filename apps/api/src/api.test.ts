@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDb, prisma } from '@relayflow/db';
-import { DAG_REDIS_KEYS, parseApiEnv } from '@relayflow/shared';
+import { DAG_REDIS_KEYS, TELEMETRY_CHANNELS, parseApiEnv } from '@relayflow/shared';
 import { SIGNATURE_HEADER_NAME, signWebhookPayload } from '@relayflow/shared/security';
 import { buildApiServer, type RelayFlowApiServer } from './app.js';
 import { loadEnvIfMissing } from './lib/env.js';
@@ -12,20 +12,19 @@ describe('RelayFlow Fastify API & Concurrency Integration', () => {
   const createdWorkflowIds: string[] = [];
   const createdRunIds: string[] = [];
   const testSlug = `api-test-wf-${Date.now()}`;
+  const testQueueName = `relayflow-api-test-${Date.now()}`;
 
   beforeAll(async () => {
     const env = parseApiEnv(process.env);
-    server = await buildApiServer({ env, logger: false });
+    server = await buildApiServer({ env, logger: false, queueName: testQueueName });
   });
 
   afterAll(async () => {
-    for (const runId of createdRunIds) {
-      const jobs = await server.queueRuntime.stepsQueue.getJobs(['waiting', 'delayed', 'active', 'completed', 'failed']);
-      await Promise.all(
-        jobs
-          .filter((j) => j.data.runId === runId)
-          .map((j) => j.remove().catch(() => undefined)),
-      );
+    await server.queueRuntime.stepsQueue.obliterate({ force: true }).catch(() => undefined);
+    if (createdRunIds.length > 0) {
+      await prisma.workflowRun.deleteMany({
+        where: { id: { in: createdRunIds } },
+      });
     }
     if (createdWorkflowIds.length > 0) {
       await prisma.workflow.deleteMany({
@@ -324,5 +323,143 @@ describe('RelayFlow Fastify API & Concurrency Integration', () => {
       keys.takenEdges,
       keys.failed,
     );
+  });
+
+  it('serves GET /v1/runs, trace waterfall spans, /v1/dlq, /v1/endpoints/health, and Prometheus /metrics', async () => {
+    const runsRes = await server.app.inject({ method: 'GET', url: '/v1/runs?limit=10' });
+    expect(runsRes.statusCode).toBe(200);
+    const runsBody = runsRes.json() as {
+      runs: Array<{ id: string }>;
+      metrics: { eventsPerMin: number; successRatePct: number; queueDepth: number };
+    };
+    expect(Array.isArray(runsBody.runs)).toBe(true);
+    expect(typeof runsBody.metrics.eventsPerMin).toBe('number');
+    expect(typeof runsBody.metrics.queueDepth).toBe('number');
+
+    if (runsBody.runs[0]) {
+      const traceRes = await server.app.inject({
+        method: 'GET',
+        url: `/v1/runs/${runsBody.runs[0].id}/trace`,
+      });
+      expect(traceRes.statusCode).toBe(200);
+      expect(traceRes.json().run.id).toBe(runsBody.runs[0].id);
+    }
+
+    const dlqRes = await server.app.inject({ method: 'GET', url: '/v1/dlq?includeReplayed=true' });
+    expect(dlqRes.statusCode).toBe(200);
+    expect(Array.isArray(dlqRes.json().dlqJobs)).toBe(true);
+
+    const epRes = await server.app.inject({ method: 'GET', url: '/v1/endpoints/health' });
+    expect(epRes.statusCode).toBe(200);
+    expect(Array.isArray(epRes.json().endpoints)).toBe(true);
+
+    const metricsRes = await server.app.inject({ method: 'GET', url: '/metrics' });
+    expect(metricsRes.statusCode).toBe(200);
+    expect(metricsRes.headers['content-type']).toContain('text/plain');
+    expect(metricsRes.body).toContain('relayflow_up 1');
+    expect(metricsRes.body).toContain('relayflow_runs_total');
+    expect(metricsRes.body).toContain('relayflow_queue_jobs');
+    expect(metricsRes.body).toContain('relayflow_dlq_pending');
+  });
+
+  it('streams live Redis Pub/Sub TraceEvents over WebSocket channels', async () => {
+    const targetRunId = `ws_run_${Date.now()}`;
+    const receivedLive: Array<Record<string, unknown>> = [];
+    const receivedRun: Array<Record<string, unknown>> = [];
+
+    const liveWs = await server.app.injectWS('/v1/stream/live', {}, {
+      onInit: (ws) => {
+        ws.on('message', (data) => {
+          receivedLive.push(JSON.parse(String(data)) as Record<string, unknown>);
+        });
+      },
+    });
+    const runWs = await server.app.injectWS(`/v1/stream/runs/${targetRunId}`, {}, {
+      onInit: (ws) => {
+        ws.on('message', (data) => {
+          receivedRun.push(JSON.parse(String(data)) as Record<string, unknown>);
+        });
+      },
+    });
+
+    try {
+      const sampleEvent = {
+        runId: targetRunId,
+        workflowId: 'wf_ws_test',
+        nodeId: 'n1',
+        attemptNo: 1,
+        eventType: 'STEP_SUCCEEDED',
+        timestamp: new Date().toISOString(),
+        httpStatus: 200,
+        latencyMs: 14,
+        message: 'Webhook delivered',
+      };
+
+      await new Promise((r) => setTimeout(r, 80));
+      await server.queueRuntime.redis.publish(
+        TELEMETRY_CHANNELS.LIVE_EVENTS,
+        JSON.stringify(sampleEvent),
+      );
+      await server.queueRuntime.redis.publish(
+        TELEMETRY_CHANNELS.runChannel(targetRunId),
+        JSON.stringify(sampleEvent),
+      );
+
+      const deadline = Date.now() + 3000;
+      while (
+        Date.now() < deadline &&
+        (!receivedLive.some((m) => m.eventType === 'STEP_SUCCEEDED') ||
+          !receivedRun.some((m) => m.eventType === 'STEP_SUCCEEDED'))
+      ) {
+        await new Promise((r) => setTimeout(r, 30));
+      }
+
+      expect(receivedLive.some((m) => m.type === 'CONNECTED')).toBe(true);
+      expect(receivedLive.some((m) => m.runId === targetRunId && m.eventType === 'STEP_SUCCEEDED')).toBe(true);
+      expect(receivedRun.some((m) => m.type === 'CONNECTED')).toBe(true);
+      expect(receivedRun.some((m) => m.runId === targetRunId && m.eventType === 'STEP_SUCCEEDED')).toBe(true);
+    } finally {
+      liveWs.terminate();
+      runWs.terminate();
+    }
+  });
+
+  it('launches sandbox Chaos Bursts via POST /v1/simulator/burst and enforces burst/demo guards', async () => {
+    const overLimit = await server.app.inject({
+      method: 'POST',
+      url: '/v1/simulator/burst',
+      headers: { 'x-api-key': server.env.RELAYFLOW_API_KEY },
+      payload: {
+        burstSize: server.env.CHAOS_MAX_BURST + 50,
+        failureRatePct: 20,
+        targetLatencyMs: 25,
+        rateLimitRps: 20,
+      },
+    });
+    // Schema caps at 500 or server rejects > CHAOS_MAX_BURST with 400
+    expect(overLimit.statusCode).toBe(400);
+
+    const okBurst = await server.app.inject({
+      method: 'POST',
+      url: '/v1/simulator/burst',
+      headers: { 'x-api-key': server.env.RELAYFLOW_API_KEY },
+      payload: {
+        burstSize: 5,
+        failureRatePct: 20,
+        targetLatencyMs: 10,
+        rateLimitRps: 25,
+      },
+    });
+    expect(okBurst.statusCode).toBe(202);
+    const body = okBurst.json() as {
+      accepted: boolean;
+      burstId: string;
+      queuedCount: number;
+      runIds: string[];
+    };
+    expect(body.accepted).toBe(true);
+    expect(body.queuedCount).toBe(5);
+    expect(body.runIds).toHaveLength(5);
+    createdRunIds.push(...body.runIds);
   });
 });

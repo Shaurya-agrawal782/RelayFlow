@@ -1,6 +1,21 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ChaosBurstInput, TraceEvent } from '@relayflow/shared';
+import {
+  ApiRequestError,
+  DEFAULT_API_BASE_URL,
+  relayFlowApi,
+  type ChaosBurstLaunchResponse,
+} from './api-client';
 import {
   INITIAL_DLQ_JOBS,
   INITIAL_ENDPOINTS,
@@ -12,37 +27,198 @@ import {
   type WorkflowRunRecord,
 } from './seed-data';
 
+export type BackendStatus = 'connecting' | 'live' | 'offline';
+
+interface ActionResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface RelayFlowStoreValue {
+  backendStatus: BackendStatus;
+  wsConnected: boolean;
   workflows: WorkflowRecord[];
   runs: WorkflowRunRecord[];
   endpoints: EndpointHealthRecord[];
   dlqJobs: DlqJobRecord[];
+  telemetryFeed: TraceEvent[];
   eventsPerMin: number;
   successRatePct: number;
+  queueDepth: number;
+  refreshAll: () => Promise<void>;
   getWorkflow: (idOrSlug: string) => WorkflowRecord | undefined;
-  saveWorkflow: (updated: WorkflowRecord) => void;
-  toggleWorkflowActive: (id: string) => void;
-  createWorkflowFromTemplate: (template: 'fanout' | 'retry' | 'blank') => WorkflowRecord;
-  triggerTestRun: (workflowId: string, payload: Record<string, unknown>, idempotencyKey: string) => WorkflowRunRecord;
-  replayDlqJob: (dlqId: string, editedPayload: Record<string, unknown>) => WorkflowRunRecord | null;
-  appendChaosRuns: (newRuns: WorkflowRunRecord[], updatedEndpoints: EndpointHealthRecord[], newDlq: DlqJobRecord[]) => void;
+  fetchRunTrace: (runId: string) => Promise<WorkflowRunRecord | null>;
+  saveWorkflow: (updated: WorkflowRecord) => Promise<ActionResult>;
+  toggleWorkflowActive: (id: string) => Promise<void>;
+  createWorkflowFromTemplate: (template: 'fanout' | 'retry' | 'blank') => Promise<WorkflowRecord>;
+  triggerTestRun: (
+    workflowId: string,
+    payload: Record<string, unknown>,
+    idempotencyKey: string,
+  ) => Promise<WorkflowRunRecord>;
+  replayDlqJob: (
+    dlqId: string,
+    editedPayload: Record<string, unknown>,
+  ) => Promise<{ runId: string } | null>;
+  launchChaosBurst: (
+    input: ChaosBurstInput,
+  ) => Promise<ChaosBurstLaunchResponse | null>;
+  appendChaosRuns: (
+    newRuns: WorkflowRunRecord[],
+    updatedEndpoints: EndpointHealthRecord[],
+    newDlq: DlqJobRecord[],
+  ) => void;
 }
 
 const RelayFlowContext = createContext<RelayFlowStoreValue | null>(null);
 
 export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>('connecting');
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+
   const [workflows, setWorkflows] = useState<WorkflowRecord[]>(INITIAL_WORKFLOWS);
   const [runs, setRuns] = useState<WorkflowRunRecord[]>(INITIAL_RUNS);
   const [endpoints, setEndpoints] = useState<EndpointHealthRecord[]>(INITIAL_ENDPOINTS);
   const [dlqJobs, setDlqJobs] = useState<DlqJobRecord[]>(INITIAL_DLQ_JOBS);
+  const [telemetryFeed, setTelemetryFeed] = useState<TraceEvent[]>([]);
+
   const [eventsPerMin, setEventsPerMin] = useState<number>(1420);
   const [totalDelivered, setTotalDelivered] = useState<number>(1412);
+  const [liveSuccessRatePct, setLiveSuccessRatePct] = useState<number | null>(null);
+  const [liveQueueDepth, setLiveQueueDepth] = useState<number | null>(null);
+
+  const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [wfRes, runsRes, epRes, dlqRes] = await Promise.all([
+        relayFlowApi.getWorkflows(),
+        relayFlowApi.getRuns(60),
+        relayFlowApi.getEndpointsHealth(),
+        relayFlowApi.getDlqJobs(),
+      ]);
+
+      setWorkflows(wfRes.workflows);
+      setRuns(runsRes.runs);
+      setEndpoints(epRes.endpoints);
+      setDlqJobs(dlqRes.dlqJobs);
+      setEventsPerMin(runsRes.metrics.eventsPerMin);
+      setLiveSuccessRatePct(runsRes.metrics.successRatePct);
+      setLiveQueueDepth(runsRes.metrics.queueDepth);
+      setBackendStatus('live');
+    } catch {
+      setBackendStatus((prev) => (prev === 'live' ? 'offline' : 'offline'));
+      setLiveSuccessRatePct(null);
+      setLiveQueueDepth(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  useEffect(() => {
+    if (backendStatus !== 'live') {
+      setWsConnected(false);
+      return;
+    }
+
+    const closeWs = relayFlowApi.openWebSocket(
+      '/v1/stream/live',
+      (event) => {
+        setTelemetryFeed((prev) => [event, ...prev].slice(0, 120));
+
+        // Update endpoint card optimistically when circuit transitions arrive
+        if (event.targetHost && event.circuitState) {
+          setEndpoints((prev) => {
+            const exists = prev.some((e) => e.host === event.targetHost);
+            if (!exists) {
+              return [
+                ...prev,
+                {
+                  host: event.targetHost!,
+                  circuitState: event.circuitState!,
+                  failRatePct: event.circuitState === 'OPEN' ? 100 : 0,
+                },
+              ];
+            }
+            return prev.map((e) =>
+              e.host === event.targetHost
+                ? { ...e, circuitState: event.circuitState! }
+                : e,
+            );
+          });
+        }
+
+        // Debounce authoritative REST snapshot refresh under heavy bursts
+        if (!refreshDebounceRef.current) {
+          refreshDebounceRef.current = setTimeout(() => {
+            refreshDebounceRef.current = null;
+            void refreshAll();
+          }, 300);
+        }
+      },
+      (connected) => setWsConnected(connected),
+    );
+
+    return () => {
+      closeWs();
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+        refreshDebounceRef.current = null;
+      }
+    };
+  }, [backendStatus, refreshAll]);
+
+  const fetchRunTrace = useCallback(
+    async (runId: string): Promise<WorkflowRunRecord | null> => {
+      if (backendStatus !== 'live') {
+        return null;
+      }
+      try {
+        const res = await relayFlowApi.getRunTrace(runId);
+        setRuns((prev) => {
+          const exists = prev.some((r) => r.id === res.run.id);
+          return exists
+            ? prev.map((r) => (r.id === res.run.id ? res.run : r))
+            : [res.run, ...prev];
+        });
+        return res.run;
+      } catch {
+        return null;
+      }
+    },
+    [backendStatus],
+  );
 
   const value = useMemo<RelayFlowStoreValue>(() => {
     const getWorkflow = (idOrSlug: string) =>
       workflows.find((w) => w.id === idOrSlug || w.slug === idOrSlug);
 
-    const saveWorkflow = (updated: WorkflowRecord) => {
+    const saveWorkflow = async (updated: WorkflowRecord): Promise<ActionResult> => {
+      if (backendStatus === 'live') {
+        try {
+          const res = await relayFlowApi.updateWorkflow(updated.id, {
+            name: updated.name,
+            description: updated.description,
+            isActive: updated.isActive,
+            rateLimitRps: updated.rateLimitRps,
+            nodes: updated.nodes,
+            edges: updated.edges,
+          });
+          setWorkflows((prev) =>
+            prev.map((w) => (w.id === res.workflow.id ? res.workflow : w)),
+          );
+          return { ok: true };
+        } catch (err) {
+          const msg =
+            err instanceof ApiRequestError
+              ? err.message
+              : 'Failed to save workflow to API backend.';
+          return { ok: false, error: msg };
+        }
+      }
+
       setWorkflows((prev) =>
         prev.map((w) =>
           w.id === updated.id
@@ -50,20 +226,41 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
             : w,
         ),
       );
+      return { ok: true };
     };
 
-    const toggleWorkflowActive = (id: string) => {
+    const toggleWorkflowActive = async (id: string) => {
+      const target = workflows.find((w) => w.id === id);
+      if (!target) return;
+      if (backendStatus === 'live') {
+        try {
+          const res = await relayFlowApi.updateWorkflow(id, {
+            isActive: !target.isActive,
+          });
+          setWorkflows((prev) =>
+            prev.map((w) => (w.id === res.workflow.id ? res.workflow : w)),
+          );
+          return;
+        } catch {
+          // fall back cleanly on transient error
+        }
+      }
       setWorkflows((prev) =>
         prev.map((w) => (w.id === id ? { ...w, isActive: !w.isActive } : w)),
       );
     };
 
-    const createWorkflowFromTemplate = (template: 'fanout' | 'retry' | 'blank'): WorkflowRecord => {
+    const createWorkflowFromTemplate = async (
+      template: 'fanout' | 'retry' | 'blank',
+    ): Promise<WorkflowRecord> => {
       const suffix = Math.floor(100 + Math.random() * 900);
+      const healthySinkUrl = `${DEFAULT_API_BASE_URL}/v1/mock-sink/healthy`;
+      const flakySinkUrl = `${DEFAULT_API_BASE_URL}/v1/mock-sink/flaky`;
+
       const templates: Record<'fanout' | 'retry' | 'blank', WorkflowRecord> = {
         fanout: {
           id: `wf_fanout_${suffix}`,
-          slug: `fanout.pipeline-${suffix}`,
+          slug: `fanout-pipeline-${suffix}`,
           name: 'Parallel Fan-Out Pipeline',
           description: 'Receives event and dispatches parallel webhook notifications.',
           version: 1,
@@ -71,9 +268,41 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
           rateLimitRps: 30,
           updatedAt: new Date().toISOString(),
           nodes: [
-            { id: 'n1', type: 'TRIGGER', label: 'Event Received', position: { x: 240, y: 60 }, config: { path: 'POST /hooks/fanout' } },
-            { id: 'n2', type: 'HTTP', label: 'CRM Webhook', position: { x: 80, y: 220 }, config: { url: 'https://api.fulfillment.io/crm', method: 'POST', timeoutMs: 3000, rateLimitRps: 25, maxRetries: 3, signHmac: true } },
-            { id: 'n3', type: 'HTTP', label: 'Slack Alert', position: { x: 380, y: 220 }, config: { url: 'https://events.partner.io/slack', method: 'POST', timeoutMs: 2500, rateLimitRps: 30, maxRetries: 2, signHmac: true } },
+            {
+              id: 'n1',
+              type: 'TRIGGER',
+              label: 'Event Received',
+              position: { x: 240, y: 60 },
+              config: { path: 'POST /hooks/fanout' },
+            },
+            {
+              id: 'n2',
+              type: 'HTTP',
+              label: 'CRM Webhook',
+              position: { x: 80, y: 220 },
+              config: {
+                url: healthySinkUrl,
+                method: 'POST',
+                timeoutMs: 3000,
+                rateLimitRps: 25,
+                maxRetries: 3,
+                signHmac: true,
+              },
+            },
+            {
+              id: 'n3',
+              type: 'HTTP',
+              label: 'Slack Alert',
+              position: { x: 380, y: 220 },
+              config: {
+                url: healthySinkUrl,
+                method: 'POST',
+                timeoutMs: 2500,
+                rateLimitRps: 30,
+                maxRetries: 2,
+                signHmac: true,
+              },
+            },
           ],
           edges: [
             { id: 'fe1', source: 'n1', target: 'n2' },
@@ -82,7 +311,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
         },
         retry: {
           id: `wf_retry_${suffix}`,
-          slug: `resilient.retry-${suffix}`,
+          slug: `resilient-retry-${suffix}`,
           name: 'Resilient Retry & DLQ Flow',
           description: 'Demonstrates backoff retries, circuit protection, and fallback audit.',
           version: 1,
@@ -90,9 +319,34 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
           rateLimitRps: 15,
           updatedAt: new Date().toISOString(),
           nodes: [
-            { id: 'r1', type: 'TRIGGER', label: 'Payment Hook', position: { x: 220, y: 60 }, config: { path: 'POST /hooks/pay' } },
-            { id: 'r2', type: 'DELAY', label: 'Cooldown 500ms', position: { x: 220, y: 195 }, config: { delayMs: 500 } },
-            { id: 'r3', type: 'HTTP', label: 'Settlement API', position: { x: 220, y: 330 }, config: { url: 'https://hooks.billing.io/settle', method: 'POST', timeoutMs: 3000, rateLimitRps: 15, maxRetries: 4, signHmac: true } },
+            {
+              id: 'r1',
+              type: 'TRIGGER',
+              label: 'Payment Hook',
+              position: { x: 220, y: 60 },
+              config: { path: 'POST /hooks/pay' },
+            },
+            {
+              id: 'r2',
+              type: 'DELAY',
+              label: 'Cooldown 500ms',
+              position: { x: 220, y: 195 },
+              config: { delayMs: 500 },
+            },
+            {
+              id: 'r3',
+              type: 'HTTP',
+              label: 'Settlement API',
+              position: { x: 220, y: 330 },
+              config: {
+                url: flakySinkUrl,
+                method: 'POST',
+                timeoutMs: 3000,
+                rateLimitRps: 15,
+                maxRetries: 4,
+                signHmac: true,
+              },
+            },
           ],
           edges: [
             { id: 're1', source: 'r1', target: 'r2' },
@@ -101,40 +355,92 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
         },
         blank: {
           id: `wf_custom_${suffix}`,
-          slug: `workflow.custom-${suffix}`,
+          slug: `workflow-custom-${suffix}`,
           name: 'Custom Workflow',
           description: 'New DAG pipeline ready for authoring.',
           version: 1,
-          isActive: false,
+          isActive: true,
           rateLimitRps: 20,
           updatedAt: new Date().toISOString(),
           nodes: [
-            { id: 'c1', type: 'TRIGGER', label: 'Webhook Trigger', position: { x: 220, y: 120 }, config: { path: 'POST /hooks/custom' } },
+            {
+              id: 'c1',
+              type: 'TRIGGER',
+              label: 'Webhook Trigger',
+              position: { x: 220, y: 120 },
+              config: { path: 'POST /hooks/custom' },
+            },
           ],
           edges: [],
         },
       };
 
-      const created = templates[template];
-      setWorkflows((prev) => [created, ...prev]);
-      return created;
+      const draft = templates[template];
+      if (backendStatus === 'live') {
+        const res = await relayFlowApi.createWorkflow({
+          name: draft.name,
+          slug: draft.slug,
+          description: draft.description,
+          isActive: draft.isActive,
+          rateLimitRps: draft.rateLimitRps,
+          nodes: draft.nodes,
+          edges: draft.edges,
+        });
+        setWorkflows((prev) => [res.workflow, ...prev]);
+        return res.workflow;
+      }
+
+      setWorkflows((prev) => [draft, ...prev]);
+      return draft;
     };
 
-    const triggerTestRun = (
+    const triggerTestRun = async (
       workflowId: string,
       payload: Record<string, unknown>,
       idempotencyKey: string,
-    ): WorkflowRunRecord => {
+    ): Promise<WorkflowRunRecord> => {
+      const wf = workflows.find((w) => w.id === workflowId) ?? workflows[0]!;
+
+      if (backendStatus === 'live') {
+        const ingestRes = await relayFlowApi.ingestEvent(wf.slug, payload, idempotencyKey);
+        const placeholder: WorkflowRunRecord = {
+          id: ingestRes.runId,
+          workflowId: ingestRes.workflowId,
+          workflowSlug: ingestRes.workflowSlug,
+          workflowVersion: wf.version,
+          idempotencyKey: ingestRes.idempotencyKey,
+          status: 'PENDING',
+          stepsCompleted: 0,
+          stepsTotal: wf.nodes.length,
+          retriesUsed: 0,
+          maxRetries: 3,
+          durationMs: 0,
+          timestampUtc: new Date().toISOString().slice(11, 23),
+          spans: [],
+        };
+        setRuns((prev) => {
+          const exists = prev.some((r) => r.id === placeholder.id);
+          return exists ? prev : [placeholder, ...prev];
+        });
+        try {
+          const traceRes = await relayFlowApi.getRunTrace(ingestRes.runId);
+          setRuns((prev) =>
+            prev.map((r) => (r.id === traceRes.run.id ? traceRes.run : r)),
+          );
+          return traceRes.run;
+        } catch {
+          return placeholder;
+        }
+      }
+
       const existing = runs.find(
         (r) => r.workflowId === workflowId && r.idempotencyKey === idempotencyKey,
       );
       if (existing) {
         return existing;
       }
-      const wf = workflows.find((w) => w.id === workflowId) ?? workflows[0]!;
       const runId = `run_${Math.random().toString(16).slice(2, 8)}`;
-      const now = new Date();
-      const timeUtc = now.toISOString().slice(11, 23);
+      const timeUtc = new Date().toISOString().slice(11, 23);
       let cursorMs = 0;
 
       const spans = wf.nodes.map((node, index) => {
@@ -153,7 +459,10 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
           httpStatus: node.type === 'HTTP' || node.type === 'TRIGGER' ? 200 : undefined,
           resultText: `${node.type === 'HTTP' ? '200' : 'OK'} · ${dur} ms`,
           requestMethod: node.type === 'HTTP' ? String(node.config.method ?? 'POST') : undefined,
-          requestUrl: node.type === 'HTTP' ? String(node.config.url ?? 'https://api.fulfillment.io/v1/hook') : undefined,
+          requestUrl:
+            node.type === 'HTTP'
+              ? String(node.config.url ?? `${DEFAULT_API_BASE_URL}/v1/mock-sink/healthy`)
+              : undefined,
           headers: {
             'X-RelayFlow-Sig': `t=${Math.floor(Date.now() / 1000)},v1=${runId.slice(4)}a8c2`,
             'Content-Type': 'application/json',
@@ -161,7 +470,6 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
           },
           requestBody: payload,
           responseBody: { ok: true, runId, nodeId: node.id },
-          latencyBreakdown: { connectMs: 4, ttfbMs: Math.max(2, dur - 6), bodyMs: 2 },
         };
       });
 
@@ -187,10 +495,17 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       return createdRun;
     };
 
-    const replayDlqJob = (
+    const replayDlqJob = async (
       dlqId: string,
       editedPayload: Record<string, unknown>,
-    ): WorkflowRunRecord | null => {
+    ): Promise<{ runId: string } | null> => {
+      if (backendStatus === 'live') {
+        const res = await relayFlowApi.replayDlqJob(dlqId, editedPayload);
+        setDlqJobs((prev) => prev.filter((d) => d.id !== dlqId));
+        void refreshAll();
+        return { runId: res.runId };
+      }
+
       const target = dlqJobs.find((d) => d.id === dlqId);
       if (!target) return null;
 
@@ -222,7 +537,7 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
             httpStatus: 200,
             resultText: '200 · 52 ms',
             requestMethod: 'POST',
-            requestUrl: 'https://hooks.billing.io/v2/invoices',
+            requestUrl: `${DEFAULT_API_BASE_URL}/v1/mock-sink/healthy`,
             headers: {
               'X-RelayFlow-Sig': `t=${Math.floor(Date.now() / 1000)},v1=${replayedRunId.slice(4)}f01b`,
               'Content-Type': 'application/json',
@@ -230,7 +545,6 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
             },
             requestBody: editedPayload,
             responseBody: { ok: true, replayedFrom: target.failedNodeId },
-            latencyBreakdown: { connectMs: 6, ttfbMs: 41, bodyMs: 5 },
           },
         ],
       };
@@ -241,7 +555,18 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
         replayedRun,
         ...prev.map((r) => (r.id === target.runId ? { ...r, status: 'SUCCEEDED' as const } : r)),
       ]);
-      return replayedRun;
+      return { runId: replayedRunId };
+    };
+
+    const launchChaosBurst = async (
+      input: ChaosBurstInput,
+    ): Promise<ChaosBurstLaunchResponse | null> => {
+      if (backendStatus !== 'live') {
+        return null;
+      }
+      const res = await relayFlowApi.launchChaosBurst(input);
+      void refreshAll();
+      return res;
     };
 
     const appendChaosRuns = (
@@ -259,25 +584,53 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       setTotalDelivered((n) => n + succeededDelta);
     };
 
-    const successRatePct =
-      eventsPerMin > 0 ? Math.min(100, Number(((totalDelivered / eventsPerMin) * 100).toFixed(1))) : 100;
+    const fallbackSuccessPct =
+      eventsPerMin > 0
+        ? Math.min(100, Number(((totalDelivered / eventsPerMin) * 100).toFixed(1)))
+        : 100;
+    const computedQueueDepth =
+      liveQueueDepth ??
+      runs.filter(
+        (r) => r.status === 'PENDING' || r.status === 'RUNNING' || r.status === 'RETRYING',
+      ).length;
 
     return {
+      backendStatus,
+      wsConnected,
       workflows,
       runs,
       endpoints,
       dlqJobs,
+      telemetryFeed,
       eventsPerMin,
-      successRatePct,
+      successRatePct: liveSuccessRatePct ?? fallbackSuccessPct,
+      queueDepth: computedQueueDepth,
+      refreshAll,
       getWorkflow,
+      fetchRunTrace,
       saveWorkflow,
       toggleWorkflowActive,
       createWorkflowFromTemplate,
       triggerTestRun,
       replayDlqJob,
+      launchChaosBurst,
       appendChaosRuns,
     };
-  }, [workflows, runs, endpoints, dlqJobs, eventsPerMin, totalDelivered]);
+  }, [
+    backendStatus,
+    wsConnected,
+    workflows,
+    runs,
+    endpoints,
+    dlqJobs,
+    telemetryFeed,
+    eventsPerMin,
+    totalDelivered,
+    liveSuccessRatePct,
+    liveQueueDepth,
+    refreshAll,
+    fetchRunTrace,
+  ]);
 
   return <RelayFlowContext.Provider value={value}>{children}</RelayFlowContext.Provider>;
 }

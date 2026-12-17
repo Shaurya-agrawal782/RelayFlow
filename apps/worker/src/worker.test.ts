@@ -3,9 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDb, prisma, type WorkflowNodeType } from '@relayflow/db';
 import {
   DAG_REDIS_KEYS,
+  TELEMETRY_CHANNELS,
   parseWorkerEnv,
   resetDagStateForPartialReplay,
   type StepJobPayload,
+  type TraceEvent,
   type WorkerEnv,
 } from '@relayflow/shared';
 import { SIGNATURE_HEADER_NAME, verifyWebhookSignature } from '@relayflow/shared/security';
@@ -783,5 +785,88 @@ describe('RelayFlow Worker, Resilience & DAG Integration', () => {
     const finalRun = await prisma.workflowRun.findUnique({ where: { id: run.id } });
     expect(finalRun?.status).toBe('SUCCEEDED');
     await drainRuntime.stepsQueue.obliterate({ force: true }).catch(() => undefined);
+  }, 15_000);
+
+  it('publishes structured Redis Pub/Sub TraceEvents for run and step state transitions', async () => {
+    sinkCounters.set('recover', 0);
+
+    const subscriber = workerRuntime.opsRedis.duplicate();
+    const liveEvents: TraceEvent[] = [];
+    const runEvents: TraceEvent[] = [];
+
+    const wf = await createTestWorkflow({
+      slugSuffix: 'telemetry-pubsub',
+      nodes: [
+        { nodeKey: 't1', type: 'TRIGGER', label: 'Start' },
+        {
+          nodeKey: 'h1',
+          type: 'HTTP',
+          label: 'Flaky Telemetry Target',
+          configJson: {
+            url: `${sinkOrigin}/v1/mock-sink/recover-after-two`,
+            maxRetries: 3,
+            backoffBaseMs: 50,
+          },
+        },
+      ],
+      edges: [{ edgeKey: 'e1', sourceNodeKey: 't1', targetNodeKey: 'h1' }],
+    });
+
+    const run = await prisma.workflowRun.create({
+      data: {
+        workflowId: wf.id,
+        workflowVersion: wf.version,
+        idempotencyKey: `telemetry_${Date.now()}`,
+        payloadJson: { hello: 'telemetry' },
+        status: 'PENDING',
+        stepsTotal: 2,
+        stepsCompleted: 0,
+      },
+    });
+    createdRunIds.push(run.id);
+
+    subscriber.on('message', (channel, msg) => {
+      const parsed = JSON.parse(msg) as TraceEvent;
+      if (parsed.runId !== run.id) return;
+      if (channel === TELEMETRY_CHANNELS.LIVE_EVENTS) liveEvents.push(parsed);
+      if (channel === TELEMETRY_CHANNELS.runChannel(run.id)) runEvents.push(parsed);
+    });
+
+    await Promise.all([
+      subscriber.subscribe(TELEMETRY_CHANNELS.LIVE_EVENTS),
+      subscriber.subscribe(TELEMETRY_CHANNELS.runChannel(run.id)),
+    ]);
+
+    try {
+      await workerRuntime.stepsQueue.add(
+        'execute-step',
+        {
+          runId: run.id,
+          workflowId: wf.id,
+          workflowSlug: wf.slug,
+          nodeKey: 't1',
+          attemptNo: 1,
+          inputPayload: { hello: 'telemetry' },
+          rootPayload: { hello: 'telemetry' },
+        },
+        { jobId: `step_${run.id}_t1_1` },
+      );
+
+      await waitFor(
+        async () => runEvents.some((e) => e.eventType === 'RUN_SUCCEEDED'),
+        15_000,
+      );
+
+      const types = runEvents.map((e) => e.eventType);
+      expect(types).toContain('RUN_STARTED');
+      expect(types).toContain('STEP_STARTED');
+      expect(types).toContain('STEP_RETRY_SCHEDULED');
+      expect(types).toContain('STEP_SUCCEEDED');
+      expect(types).toContain('RUN_SUCCEEDED');
+      expect(liveEvents.some((e) => e.eventType === 'RUN_SUCCEEDED')).toBe(true);
+    } finally {
+      await subscriber.unsubscribe().catch(() => undefined);
+      await subscriber.quit().catch(() => undefined);
+    }
   }, 15_000);
 });

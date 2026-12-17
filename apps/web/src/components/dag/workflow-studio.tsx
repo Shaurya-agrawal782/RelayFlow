@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { validateWorkflowDag, type WorkflowNodeType } from '@relayflow/shared';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { DEFAULT_API_BASE_URL } from '@/lib/api-client';
 import { useRelayFlowStore } from '@/lib/relayflow-store';
 import type { WorkflowRecord } from '@/lib/seed-data';
 import { DagNodeCard, type DagFlowNode } from './dag-node';
@@ -112,6 +113,9 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
   );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDispatching, setIsDispatching] = useState(false);
   const [showTriggerDrawer, setShowTriggerDrawer] = useState(false);
   const [testPayloadText, setTestPayloadText] = useState(
     JSON.stringify(
@@ -184,7 +188,7 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
     const defaultConfigs: Record<WorkflowNodeType, Record<string, unknown>> = {
       TRIGGER: { path: 'POST /hooks/custom' },
       HTTP: {
-        url: 'https://api.fulfillment.io/v1/webhook',
+        url: `${DEFAULT_API_BASE_URL}/v1/mock-sink/healthy`,
         method: 'POST',
         timeoutMs: 3000,
         contentType: 'application/json',
@@ -262,37 +266,63 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
     setSelectedNodeId(remaining[0]?.id ?? '');
   };
 
-  const handleSave = () => {
-    if (!dagValidation.valid) return;
-    saveWorkflow({
-      ...workflow,
-      nodes: nodes.map((n) => ({
-        id: n.id,
-        type: n.data.nodeType,
-        label: n.data.label,
-        position: n.position,
-        config: n.data.config,
-      })),
-      edges: edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        condition: typeof e.label === 'string' ? e.label : undefined,
-      })),
-    });
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
+  const handleSave = async () => {
+    if (!dagValidation.valid || isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const result = await saveWorkflow({
+        ...workflow,
+        nodes: nodes.map((n) => ({
+          id: n.id,
+          type: n.data.nodeType,
+          label: n.data.label,
+          position: n.position,
+          config: n.data.config,
+        })),
+        edges: edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          condition: typeof e.label === 'string' ? e.label : undefined,
+        })),
+      });
+      if (!result.ok) {
+        setSaveError(result.error ?? 'Failed to save workflow.');
+        return;
+      }
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2000);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDispatchTestRun = () => {
+  const handleDispatchTestRun = async () => {
+    if (isDispatching) return;
+    let parsed: Record<string, unknown>;
     try {
-      const parsed = JSON.parse(testPayloadText) as Record<string, unknown>;
-      setPayloadError(null);
-      const run = triggerTestRun(workflow.id, parsed, testIdemKey.trim() || `idem_${Date.now()}`);
-      setShowTriggerDrawer(false);
-      router.push(`/runs/${run.id}`);
+      parsed = JSON.parse(testPayloadText) as Record<string, unknown>;
     } catch {
       setPayloadError('Invalid JSON payload. Fix syntax before dispatching.');
+      return;
+    }
+    setPayloadError(null);
+    setIsDispatching(true);
+    try {
+      const run = await triggerTestRun(
+        workflow.id,
+        parsed,
+        testIdemKey.trim() || `idem_${Date.now()}`,
+      );
+      setShowTriggerDrawer(false);
+      router.push(`/runs/${run.id}`);
+    } catch (err) {
+      setPayloadError(
+        err instanceof Error ? err.message : 'Failed to dispatch test event.',
+      );
+    } finally {
+      setIsDispatching(false);
     }
   };
 
@@ -336,8 +366,8 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
           </Link>
           <button
             type="button"
-            onClick={handleSave}
-            disabled={!dagValidation.valid}
+            onClick={() => void handleSave()}
+            disabled={!dagValidation.valid || isSaving}
             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3.5 text-[12.5px] font-semibold text-white transition-opacity disabled:opacity-45"
             style={{ backgroundColor: 'var(--rf-cobalt)' }}
           >
@@ -347,11 +377,24 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
                 <span>Saved</span>
               </>
             ) : (
-              <span>Save workflow</span>
+              <span>{isSaving ? 'Saving...' : 'Save workflow'}</span>
             )}
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div
+          className="border-b px-6 py-2 text-[12px]"
+          style={{
+            backgroundColor: 'var(--rf-red-bg)',
+            borderColor: 'var(--rf-red-border)',
+            color: 'var(--rf-red-text)',
+          }}
+        >
+          Save blocked: {saveError}
+        </div>
+      )}
 
       {/* 3-Pane Studio */}
       <div className="flex min-h-0 flex-1">
@@ -944,11 +987,12 @@ export function WorkflowStudio({ workflow }: { workflow: WorkflowRecord }) {
               </button>
               <button
                 type="button"
-                onClick={handleDispatchTestRun}
-                className="h-8 rounded-[6px] px-4 text-[12.5px] font-semibold text-white"
+                onClick={() => void handleDispatchTestRun()}
+                disabled={isDispatching}
+                className="h-8 rounded-[6px] px-4 text-[12.5px] font-semibold text-white disabled:opacity-50"
                 style={{ backgroundColor: 'var(--rf-cobalt)' }}
               >
-                Send Event →
+                {isDispatching ? 'Sending...' : 'Send Event →'}
               </button>
             </div>
           </div>
