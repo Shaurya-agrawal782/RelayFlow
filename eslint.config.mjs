@@ -8,12 +8,24 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['scripts/**/*.mjs', '*.mjs'],
+    files: ['scripts/**/*.mjs', 'benchmarks/**/*.mjs', '*.mjs'],
     languageOptions: {
       globals: {
         process: 'readonly',
         console: 'readonly',
         URL: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['benchmarks/**/*.js'],
+    languageOptions: {
+      globals: {
+        __VU: 'readonly',
+        __ITER: 'readonly',
+        __ENV: 'readonly',
       },
     },
   },

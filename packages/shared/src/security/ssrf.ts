@@ -130,6 +130,11 @@ export function isBlockedIpv6(ip: string): boolean {
   }
 
   const first = words[0]!;
+  // 2002::/16 6to4 IPv4-tunneled addresses
+  if (first === 0x2002) {
+    const mappedIpv4 = `${(words[1]! >> 8) & 0xff}.${words[1]! & 0xff}.${(words[2]! >> 8) & 0xff}.${words[2]! & 0xff}`;
+    return isBlockedIpv4(mappedIpv4);
+  }
   // fc00::/7 (Unique Local Addresses)
   if ((first & 0xfe00) === 0xfc00) return true;
   // fe80::/10 (Link-local)
@@ -185,12 +190,16 @@ export async function assertSafeWebhookUrl(
     }
   }
 
-  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const hostname = parsed.hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+    .toLowerCase();
   if (
     BLOCKED_HOSTNAMES.has(hostname) ||
     hostname.endsWith('.localhost') ||
     hostname.endsWith('.local') ||
-    hostname.endsWith('.internal')
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.arpa')
   ) {
     throw new SsrfBlockedError(`Blocked internal hostname "${hostname}".`);
   }

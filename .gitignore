@@ -25,6 +25,7 @@ Thumbs.db
 # Coverage & Test artifacts
 coverage/
 .vitest/
+benchmarks/out-*.json
 
 # IDE
 .vscode/

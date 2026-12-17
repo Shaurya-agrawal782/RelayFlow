@@ -63,6 +63,22 @@ describe('SSRF Guard & IP Blocklist', () => {
     });
     expect(mockUrl.pathname).toBe('/v1/mock-sink/chaos');
   });
+
+  it('blocks SSRF encoding bypasses (hex/int IPs, trailing FQDN dots, 6to4 IPv6)', async () => {
+    expect(isBlockedIp('2002:7f00:0001::1')).toBe(true);
+    await expect(assertSafeWebhookUrl('http://localhost./hook')).rejects.toThrow(
+      SsrfBlockedError,
+    );
+    await expect(
+      assertSafeWebhookUrl('http://metadata.google.internal./computeMetadata'),
+    ).rejects.toThrow(SsrfBlockedError);
+    await expect(assertSafeWebhookUrl('http://0x7f000001/hook')).rejects.toThrow(
+      SsrfBlockedError,
+    );
+    await expect(assertSafeWebhookUrl('http://2130706433/hook')).rejects.toThrow(
+      SsrfBlockedError,
+    );
+  });
 });
 
 describe('HMAC-SHA256 Webhook Signer & Verifier', () => {

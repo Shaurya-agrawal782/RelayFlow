@@ -12,6 +12,7 @@ export { createCircuitBreaker } from './resilience/circuitBreaker.js';
 export { executeStep } from './executors/index.js';
 export { createDagTracker } from './engine/dagTracker.js';
 export { processStepJob } from './engine/dagRunner.js';
+export { reconcileStuckRunsOnce, startReconciler } from './engine/reconciler.js';
 
 async function startWorkerProcess(): Promise<void> {
   const runtime = createStepWorker();

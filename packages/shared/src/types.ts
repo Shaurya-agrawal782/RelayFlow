@@ -51,8 +51,8 @@ export const createWorkflowSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Slug must contain lowercase letters, numbers, and hyphens only'),
   rateLimitRps: z.coerce.number().int().min(1).max(1000).default(20),
   isActive: z.boolean().default(true),
-  nodes: z.array(workflowNodeSchema).min(1),
-  edges: z.array(workflowEdgeSchema).default([]),
+  nodes: z.array(workflowNodeSchema).min(1).max(100),
+  edges: z.array(workflowEdgeSchema).max(300).default([]),
 });
 
 export const ingestEventSchema = z.object({

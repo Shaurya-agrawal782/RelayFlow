@@ -41,6 +41,12 @@ export async function buildApiServer(
         ? false
         : {
             level: env.NODE_ENV === 'production' ? 'info' : 'debug',
+            redact: [
+              'req.headers["x-api-key"]',
+              'req.headers.authorization',
+              'req.headers["x-relayflow-sig"]',
+              'req.headers.cookie',
+            ],
           },
     bodyLimit: 1_048_576, // 1 MiB safety limit
   });
@@ -51,7 +57,9 @@ export async function buildApiServer(
     credentials: true,
   });
 
-  await app.register(websocket);
+  await app.register(websocket, {
+    options: { maxPayload: 16_384 },
+  });
 
   const queueRuntime = createQueueRuntime(env.REDIS_URL, options.queueName);
   const telemetryHub = createTelemetryHub(env.REDIS_URL);

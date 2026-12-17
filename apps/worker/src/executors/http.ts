@@ -1,4 +1,4 @@
-import { isRetryableHttpStatus } from '@relayflow/shared';
+import { isRetryableHttpStatus, redactSensitiveHeaders } from '@relayflow/shared';
 import {
   SIGNATURE_HEADER_NAME,
   SsrfBlockedError,
@@ -8,27 +8,12 @@ import {
 import type { StepExecutionContext, StepExecutionResult } from './types.js';
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
-const SENSITIVE_HEADER_KEYS = new Set([
-  'authorization',
-  'proxy-authorization',
-  'x-api-key',
-  'cookie',
-  'set-cookie',
-]);
 const MAX_RESPONSE_SNIPPET_CHARS = 4096;
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, Math.floor(num)));
-}
-
-function redactHeadersForLog(headers: Record<string, string>): Record<string, string> {
-  const sanitized: Record<string, string> = {};
-  for (const [k, v] of Object.entries(headers)) {
-    sanitized[k] = SENSITIVE_HEADER_KEYS.has(k.toLowerCase()) ? '***redacted***' : v;
-  }
-  return sanitized;
 }
 
 function parseRetryAfterHeader(raw: string | null): number | undefined {
@@ -168,7 +153,7 @@ export async function executeHttpStep(ctx: StepExecutionContext): Promise<StepEx
     );
   }
 
-  const loggedHeaders = redactHeadersForLog(headers);
+  const loggedHeaders = redactSensitiveHeaders(headers);
   const loggedBody = hasBody ? ctx.inputPayload : undefined;
   const fetchFn = ctx.fetchImpl ?? fetch;
   const controller = new AbortController();
@@ -181,10 +166,25 @@ export async function executeHttpStep(ctx: StepExecutionContext): Promise<StepEx
       headers,
       body: hasBody ? rawBody : undefined,
       signal: controller.signal,
+      redirect: 'manual',
     });
 
     const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
     const responseBody = await readResponseSnippet(res);
+
+    if (res.status >= 300 && res.status < 400) {
+      return {
+        kind: 'FAILED',
+        retryable: false,
+        httpStatus: res.status,
+        latencyMs,
+        requestHeaders: loggedHeaders,
+        requestBody: loggedBody,
+        responseBody,
+        maxRetries: 0,
+        errorMessage: `HTTP ${res.status} redirect blocked by RelayFlow SSRF policy`,
+      };
+    }
 
     if (res.ok) {
       await ctx.circuitBreaker.recordSuccess(targetHost);

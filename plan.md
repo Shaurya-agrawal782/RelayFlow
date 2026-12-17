@@ -30,7 +30,7 @@
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[x] Done` | `feat(api): add workflow crud, ingestion & mock sink` |
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[x] Done` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[x] Done` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
-| **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[ ] Pending` | `perf(bench): add sweeper & verified k6 benchmarks` |
+| **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[x] Done` | `perf(bench): add sweeper & verified k6 benchmarks` |
 | **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[ ] Pending` | `chore(release): ci/cd, readme & live deployment` |
 
 ---
@@ -197,13 +197,13 @@
 
 ## Phase 8: Reconciliation, `k6` Load Tests & Security Hardening (`M53`–`M56`)
 
-- [ ] **`M53` — Stuck-Run Reconciliation Sweeper**  
+- [x] **`M53` — Stuck-Run Reconciliation Sweeper**  
   Add periodic background sweeper in `apps/worker` that detects runs/steps stuck in `RUNNING`/`PENDING` past lease timeout (e.g., after an abrupt Redis restart) and safely re-enqueues them.
-- [ ] **`M54` — `k6` Load & Concurrency Benchmark Scripts**  
+- [x] **`M54` — `k6` Load & Concurrency Benchmark Scripts**  
   Write `benchmarks/ingest-load.js` (ramp up concurrent VUs) and `benchmarks/idempotency-storm.js` (concurrent duplicate keys) and run against multi-worker Docker Compose (`2` vs `4` workers).
-- [ ] **`M55` — Security & Production Hardening Pass**  
+- [x] **`M55` — Security & Production Hardening Pass**  
   Audit SSRF edge cases, secret masking in logs/API responses, payload size limits, WebSocket heartbeat/cleanup, and graceful worker shutdown under active load.
-- [ ] **`M56` — Record Verified Benchmark Results (`benchmarks/RESULTS.md`)**  
+- [x] **`M56` — Record Verified Benchmark Results (`benchmarks/RESULTS.md`)**  
   Document exact observed hardware specs, `k6` p50/p95/p99 ingestion latency, jobs/minute throughput, duplicate prevention proof (`0` duplicates), and circuit breaker recovery timings.
 
 > **Phase 8 Gate:** Reproducible `k6` benchmarks run & verified metrics saved → **Git Commit & Push**.

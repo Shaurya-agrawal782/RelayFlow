@@ -10,6 +10,11 @@ import {
 import { processStepJob } from './engine/dagRunner.js';
 import { createDagTracker, type DagTracker } from './engine/dagTracker.js';
 import {
+  startReconciler,
+  type ReconcileOptions,
+  type ReconcileSummary,
+} from './engine/reconciler.js';
+import {
   createCircuitBreaker,
   type CircuitBreaker,
   type CircuitBreakerOptions,
@@ -28,6 +33,7 @@ export interface CreateStepWorkerOptions {
   concurrency?: number;
   queueName?: string;
   circuitBreakerOptions?: CircuitBreakerOptions;
+  reconcilerOptions?: ReconcileOptions;
   maxRateLimitDeferrals?: number;
   maxCircuitDeferrals?: number;
   fetchImpl?: typeof fetch;
@@ -46,6 +52,7 @@ export interface StepWorkerRuntime {
   dagTracker: DagTracker;
   telemetry: TelemetryPublisher;
   logger: Logger;
+  reconcileOnce: () => Promise<ReconcileSummary>;
   waitUntilReady: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -126,6 +133,20 @@ export function createStepWorker(options: CreateStepWorkerOptions = {}): StepWor
     );
   });
 
+  const reconciler = startReconciler(
+    {
+      redis: opsRedis,
+      stepsQueue,
+      queueName,
+      logger,
+      telemetry,
+    },
+    {
+      enabled: env.NODE_ENV !== 'test',
+      ...options.reconcilerOptions,
+    },
+  );
+
   return {
     env,
     worker,
@@ -137,11 +158,13 @@ export function createStepWorker(options: CreateStepWorkerOptions = {}): StepWor
     dagTracker,
     telemetry,
     logger,
+    reconcileOnce: reconciler.sweepOnce,
     async waitUntilReady() {
       await Promise.all([worker.waitUntilReady(), stepsQueue.waitUntilReady()]);
     },
     async close() {
-      // Wait for all in-flight step HTTP requests and DB writes before closing connections
+      // Stop background sweeper and wait for all in-flight step HTTP requests & DB writes
+      reconciler.stop();
       await worker.close();
       await stepsQueue.close();
       await workerRedis.quit();

@@ -3,6 +3,7 @@ import { prisma, type Prisma } from '@relayflow/db';
 import type { AuthPreHandler } from '../plugins/auth.js';
 import {
   createWorkflowSchema,
+  redactWorkflowNodeConfig,
   validateWorkflowDag,
   workflowEdgeSchema,
   workflowNodeSchema,
@@ -18,8 +19,8 @@ const updateWorkflowSchema = z.object({
   description: z.string().max(500).optional(),
   isActive: z.boolean().optional(),
   rateLimitRps: z.coerce.number().int().min(1).max(1000).optional(),
-  nodes: z.array(workflowNodeSchema).min(1).optional(),
-  edges: z.array(workflowEdgeSchema).optional(),
+  nodes: z.array(workflowNodeSchema).min(1).max(100).optional(),
+  edges: z.array(workflowEdgeSchema).max(300).optional(),
 });
 
 async function validateNodesSecurity(
@@ -83,7 +84,7 @@ function serializeWorkflow(wf: {
       type: n.type,
       label: n.label,
       position: { x: n.positionX, y: n.positionY },
-      config: (n.configJson ?? {}) as Record<string, unknown>,
+      config: redactWorkflowNodeConfig((n.configJson ?? {}) as Record<string, unknown>),
     })),
     edges: wf.edges.map((e) => ({
       id: e.edgeKey,

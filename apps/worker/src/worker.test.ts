@@ -12,6 +12,7 @@ import {
 } from '@relayflow/shared';
 import { SIGNATURE_HEADER_NAME, verifyWebhookSignature } from '@relayflow/shared/security';
 import { createStepWorker, type StepWorkerRuntime } from './worker.js';
+import { reconcileStuckRunsOnce } from './engine/reconciler.js';
 
 interface RecordedSinkCall {
   path: string;
@@ -229,6 +230,13 @@ describe('RelayFlow Worker, Resilience & DAG Integration', () => {
               res.statusCode = 200;
               res.end(JSON.stringify({ ok: true, slow: true }));
             }, slowSinkDelayMs);
+            return;
+          }
+
+          if (urlPath.startsWith('/v1/mock-sink/redirect-ssrf')) {
+            res.statusCode = 302;
+            res.setHeader('location', 'http://169.254.169.254/latest/meta-data/');
+            res.end();
             return;
           }
 
@@ -868,5 +876,150 @@ describe('RelayFlow Worker, Resilience & DAG Integration', () => {
       await subscriber.unsubscribe().catch(() => undefined);
       await subscriber.quit().catch(() => undefined);
     }
+  }, 15_000);
+
+  it('reconciles stuck PENDING/RUNNING runs past lease timeout without re-running completed upstream steps', async () => {
+    const callsBefore = sinkCalls.length;
+    const wf = await createTestWorkflow({
+      slugSuffix: 'reconciler-recovery',
+      nodes: [
+        { nodeKey: 't1', type: 'TRIGGER', label: 'Start' },
+        {
+          nodeKey: 'tx1',
+          type: 'TRANSFORM',
+          label: 'Enrich',
+          configJson: { template: { recoveredBySweeper: true } },
+        },
+        {
+          nodeKey: 'h1',
+          type: 'HTTP',
+          label: 'Downstream Sink',
+          configJson: { url: `${sinkOrigin}/v1/mock-sink/healthy?from=reconcile` },
+        },
+      ],
+      edges: [
+        { edgeKey: 'e1', sourceNodeKey: 't1', targetNodeKey: 'tx1' },
+        { edgeKey: 'e2', sourceNodeKey: 'tx1', targetNodeKey: 'h1' },
+      ],
+    });
+
+    // Simulate a run whose t1 + tx1 succeeded, then Redis restarted losing the h1 job
+    const staleDate = new Date(Date.now() - 120_000);
+    const stuckRun = await prisma.workflowRun.create({
+      data: {
+        workflowId: wf.id,
+        workflowVersion: wf.version,
+        idempotencyKey: `reconcile_stuck_${Date.now()}`,
+        payloadJson: { orderId: 'ord_stuck_1' },
+        status: 'RUNNING',
+        stepsTotal: 3,
+        stepsCompleted: 2,
+        startedAt: staleDate,
+      },
+    });
+    createdRunIds.push(stuckRun.id);
+
+    // Manually backdate updatedAt beyond stale cutoff
+    await prisma.$executeRaw`UPDATE workflow_runs SET updated_at = ${staleDate} WHERE id = ${stuckRun.id}`;
+
+    await prisma.stepAttempt.createMany({
+      data: [
+        {
+          runId: stuckRun.id,
+          nodeKey: 't1',
+          attemptNo: 1,
+          status: 'SUCCEEDED',
+          latencyMs: 1,
+          responseBody: { triggered: true },
+        },
+        {
+          runId: stuckRun.id,
+          nodeKey: 'tx1',
+          attemptNo: 1,
+          status: 'SUCCEEDED',
+          latencyMs: 2,
+          responseBody: { orderId: 'ord_stuck_1', recoveredBySweeper: true },
+        },
+      ],
+    });
+
+    const summary = await reconcileStuckRunsOnce(
+      {
+        redis: workerRuntime.opsRedis,
+        stepsQueue: workerRuntime.stepsQueue,
+        queueName: testQueueName,
+        logger: workerRuntime.logger,
+        telemetry: workerRuntime.telemetry,
+      },
+      { staleAfterMs: 30_000 },
+    );
+
+    expect(summary.acquiredLock).toBe(true);
+    expect(summary.recoveredSteps).toBeGreaterThanOrEqual(1);
+
+    const recovered = await waitFor(async () => {
+      const r = await prisma.workflowRun.findUnique({ where: { id: stuckRun.id } });
+      return r?.status === 'SUCCEEDED' ? r : null;
+    });
+    expect(recovered.stepsCompleted).toBe(3);
+
+    // Upstream t1 and tx1 must NOT have re-executed
+    const upstreamCount = await prisma.stepAttempt.count({
+      where: { runId: stuckRun.id, nodeKey: { in: ['t1', 'tx1'] } },
+    });
+    expect(upstreamCount).toBe(2);
+
+    const reconcileCall = sinkCalls.slice(callsBefore).find((c) => c.path.includes('from=reconcile'));
+    expect(reconcileCall?.parsedBody).toMatchObject({
+      orderId: 'ord_stuck_1',
+      recoveredBySweeper: true,
+    });
+  }, 15_000);
+
+  it('blocks HTTP 302 redirect SSRF bypasses and redacts sensitive headers from Postgres logs', async () => {
+    const wf = await createTestWorkflow({
+      slugSuffix: 'hardening-redirect-redact',
+      nodes: [
+        { nodeKey: 't1', type: 'TRIGGER', label: 'Start' },
+        {
+          nodeKey: 'h1',
+          type: 'HTTP',
+          label: 'Redirect Attempt',
+          configJson: {
+            url: `${sinkOrigin}/v1/mock-sink/redirect-ssrf`,
+            headers: {
+              authorization: 'Bearer super_secret_token_value',
+              'x-custom-tag': 'visible_value',
+            },
+            maxRetries: 2,
+          },
+        },
+      ],
+      edges: [{ edgeKey: 'e1', sourceNodeKey: 't1', targetNodeKey: 'h1' }],
+    });
+
+    const run = await startTestRun({
+      workflow: wf,
+      entryNodeKey: 't1',
+      payload: { test: 'ssrf-redirect' },
+      idemSuffix: 'hardening_redir',
+    });
+
+    const deadRun = await waitFor(async () => {
+      const r = await prisma.workflowRun.findUnique({ where: { id: run.id } });
+      return r?.status === 'DEAD_LETTER' ? r : null;
+    });
+    expect(deadRun.status).toBe('DEAD_LETTER');
+
+    const attempts = await prisma.stepAttempt.findMany({
+      where: { runId: run.id, nodeKey: 'h1' },
+    });
+    // Redirect must NEVER retry even when maxRetries=2
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]?.httpStatus).toBe(302);
+    expect(attempts[0]?.errorMsg).toContain('redirect blocked by RelayFlow SSRF policy');
+    const savedHeaders = attempts[0]?.requestHeaders as Record<string, string>;
+    expect(savedHeaders.authorization).toBe('***redacted***');
+    expect(savedHeaders['x-custom-tag']).toBe('visible_value');
   }, 15_000);
 });

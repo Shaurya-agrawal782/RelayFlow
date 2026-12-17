@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma, type RunStatus, type StepAttempt, type WorkflowNode } from '@relayflow/db';
 import {
   RUN_STATUSES,
+  redactSensitiveHeaders,
   type DlqJobDto,
   type EndpointHealthDto,
   type OverviewMetricsDto,
@@ -18,7 +19,7 @@ function stringHeaders(raw: unknown): Record<string, string> | undefined {
       out[k] = String(v);
     }
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return Object.keys(out).length > 0 ? redactSensitiveHeaders(out) : undefined;
 }
 
 function asRecord(raw: unknown): Record<string, unknown> | undefined {
