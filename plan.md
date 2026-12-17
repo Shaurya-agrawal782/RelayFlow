@@ -26,7 +26,7 @@
 | **Phase 1** | Frontend Shell, Design System & Visual DAG Studio | `M07`–`M13` (7) | `[x] Done` | `feat(web): build swiss hairline shell, overview & dag studio` |
 | **Phase 2** | Trace Waterfall, DLQ Replay & Chaos Simulator UI | `M14`–`M19` (6) | `[x] Done` | `feat(ui): build trace waterfall, dlq console & chaos ui` |
 | **Phase 3** | PostgreSQL Schema, Migrations & Seeding | `M20`–`M25` (6) | `[x] Done` | `feat(db): add prisma schema, migrations & seed` |
-| **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[ ] Pending` | `feat(core): add dag engine, jitter, ssrf & hmac` |
+| **Phase 4** | Core Algorithms & Security Primitives | `M26`–`M32` (7) | `[x] Done` | `feat(core): add dag engine, jitter, ssrf & hmac` |
 | **Phase 5** | Fastify API Gateway, CRUD & Ingestion | `M33`–`M39` (7) | `[ ] Pending` | `feat(api): add workflow crud, ingestion & mock sink` |
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[ ] Pending` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[ ] Pending` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
@@ -115,19 +115,19 @@
 
 ## Phase 4: Core Algorithms & Security Primitives (`M26`–`M32`)
 
-- [ ] **`M26` — DAG Cycle Validator (Kahn's Algorithm)**  
+- [x] **`M26` — DAG Cycle Validator (Kahn's Algorithm)**  
   Implement `validateWorkflowDag(nodes, edges)` in `O(V + E)` using BFS in-degree ordering; detect cycles, self-loops, disconnected invalid triggers, and missing node references (reused by both backend and frontend Studio).
-- [ ] **`M27` — Topological Execution Planner**  
+- [x] **`M27` — Topological Execution Planner**  
   Implement helper to extract entry/root nodes and compute eligible downstream child nodes after any node completes.
-- [ ] **`M28` — Safe Conditional Edge Evaluator**  
+- [x] **`M28` — Safe Conditional Edge Evaluator**  
   Build a sandboxed expression evaluator (no `eval()` / `new Function()`) supporting operators (`==`, `!=`, `>`, `<`, `contains`) against step output/payload paths.
-- [ ] **`M29` — Exponential Backoff with Full Jitter**  
+- [x] **`M29` — Exponential Backoff with Full Jitter**  
   Implement deterministic/testable `computeBackoffDelay(attempt, baseMs, capMs)` using `random(0, min(capMs, baseMs * 2^attempt))`.
-- [ ] **`M30` — SSRF URL & IP Blocklist Guard**  
+- [x] **`M30` — SSRF URL & IP Blocklist Guard**  
   Implement `assertSafeWebhookUrl(url)` resolving DNS and rejecting loopback (`127.0.0.0/8`, `::1`), RFC1918 private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local/cloud metadata (`169.254.169.254`), and self-ingestion loops.
-- [ ] **`M31` — HMAC-SHA256 Signer & Constant-Time Verifier**  
+- [x] **`M31` — HMAC-SHA256 Signer & Constant-Time Verifier**  
   Implement `signWebhookPayload(secret, timestamp, body)` returning `t=...,v1=...` and `verifyWebhookSignature(...)` using `crypto.timingSafeEqual` + 5-minute replay tolerance.
-- [ ] **`M32` — Phase 4 Unit Test Suite**  
+- [x] **`M32` — Phase 4 Unit Test Suite**  
   Add comprehensive Vitest tests covering valid diamond DAGs, 2-node/3-node cycles, condition branching, jitter bounds, SSRF IP bypass vectors, and tampered HMAC signatures.
 
 > **Phase 4 Gate:** All Phase 4 Vitest unit tests 100% green → **Git Commit & Push**.
