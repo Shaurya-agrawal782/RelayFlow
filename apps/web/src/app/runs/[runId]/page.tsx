@@ -16,8 +16,9 @@ export default function RunTracePage({
   const { runs, backendStatus, fetchRunTrace } = useRelayFlowStore();
   const [loading, setLoading] = useState(true);
   const run = runs.find((r) => r.id === runId);
-  const runStatus = run?.status;
-  const spanCount = run?.spans.length ?? 0;
+  const isTerminalWithSpans =
+    (run?.status === 'SUCCEEDED' || run?.status === 'DEAD_LETTER') &&
+    (run?.spans.length ?? 0) > 0;
 
   useEffect(() => {
     let active = true;
@@ -31,8 +32,7 @@ export default function RunTracePage({
   }, [runId, backendStatus, fetchRunTrace]);
 
   useEffect(() => {
-    if (backendStatus !== 'live') return;
-    if ((runStatus === 'SUCCEEDED' || runStatus === 'DEAD_LETTER') && spanCount > 0) {
+    if (backendStatus !== 'live' || isTerminalWithSpans) {
       return;
     }
 
@@ -51,7 +51,7 @@ export default function RunTracePage({
       closeWs();
       clearInterval(pollTimer);
     };
-  }, [runId, backendStatus, runStatus, spanCount, fetchRunTrace]);
+  }, [runId, backendStatus, isTerminalWithSpans, fetchRunTrace]);
 
   if (!run && loading) {
     return (

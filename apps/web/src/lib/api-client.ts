@@ -181,11 +181,15 @@ export const relayFlowApi = {
       }
 
       socket.onopen = () => {
+        if (closedIntentionally) {
+          socket?.close();
+          return;
+        }
         onStatus?.(true);
       };
 
       socket.onmessage = (msg) => {
-        if (typeof msg.data !== 'string') return;
+        if (closedIntentionally || typeof msg.data !== 'string') return;
         try {
           const parsed = JSON.parse(msg.data) as TraceEvent | { type?: string };
           if ('eventType' in parsed && typeof parsed.eventType === 'string') {
@@ -197,7 +201,9 @@ export const relayFlowApi = {
       };
 
       socket.onerror = () => {
-        onStatus?.(false);
+        if (!closedIntentionally) {
+          onStatus?.(false);
+        }
       };
 
       socket.onclose = () => {
@@ -213,8 +219,13 @@ export const relayFlowApi = {
     return () => {
       closedIntentionally = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (socket && socket.readyState < 2) {
-        socket.close();
+      if (socket) {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.close();
+        } else if (socket.readyState === WebSocket.CONNECTING) {
+          const pending = socket;
+          pending.addEventListener('open', () => pending.close(), { once: true });
+        }
       }
     };
   },
