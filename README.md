@@ -13,6 +13,9 @@
 
 RelayFlow bridges the reliability gap between raw fire-and-forget webhook queues and heavyweight enterprise orchestrators. It delivers **atomic ingestion idempotency**, **DAG topological execution (`TRIGGER`, `TRANSFORM`, `BRANCH`, `DELAY`, `HTTP`)**, **distributed per-host token-bucket throttling**, **sliding-window circuit breakers**, **partial Dead Letter Queue (DLQ) replay**, and **real-time WebSocket execution waterfalls** in one unified TypeScript monorepo.
 
+![RelayFlow DAG Studio to Live Trace Waterfall Demo](./docs/assets/dag-studio-demo.gif)
+*Live production capture on Vercel + Render + Supabase + Redis Cloud: DAG Studio (`orders.ingest`) → Test Trigger (`POST /v1/ingest/orders.ingest`) → real-time 4-step Trace Waterfall → HMAC-SHA256 Attempt Inspector.*
+
 ---
 
 ## System Architecture
@@ -57,7 +60,7 @@ Measured on local Docker Compose ([`benchmarks/docker-compose.yml`](./benchmarks
 | **Idempotency Storm** ([`idempotency-storm.js`](./benchmarks/idempotency-storm.js)) | `40` concurrent VUs, `1,000` requests on `10` keys | **`1,000` HTTP `202` in `1.9 s` (`519.23 req/s`, `p95 121.97 ms`)**<br>`10` created · `990` deduplicated · **`0` DB duplicates** |
 | **Circuit Breaker Recovery** | `failRatePct=100` → `OPEN` → `failRatePct=0` probe | Tripped **`OPEN` in `933 ms`** → recovered **`CLOSED` in `14,561 ms`** |
 
-Full benchmark methodology, bottleneck notes, and raw tables: **[`benchmarks/RESULTS.md`](./benchmarks/RESULTS.md)**.
+> **Why `2 → 4` workers scaled `+10.4%` (`8,276 → 9,137 jobs/min`):** All containers (`bench-postgres`, `bench-redis`, `bench-api` acting as both gateway and mock sink, `k6`, and all worker slots) competed on a single 8-core laptop CPU and hit single-Postgres write/WAL contention + single-threaded Redis serialization. Full bottleneck breakdown and horizontal scale-out path: **[`benchmarks/RESULTS.md`](./benchmarks/RESULTS.md)**.
 
 ---
 
@@ -70,6 +73,14 @@ Full benchmark methodology, bottleneck notes, and raw tables: **[`benchmarks/RES
 | **`/runs` & `/runs/[runId]`** | Searchable live runs feed + real-time Trace Waterfall (`STEP` + dashed `BACKOFF` spans) and Attempt Inspector (HMAC headers, JSON payloads, responses) |
 | **`/dlq` Dead Letter Queue** | Failed run queue with side-by-side Original vs Candidate JSON diff editor and partial replay strictly from `failedNodeKey` |
 | **`/simulator` Chaos Simulator** | Live sandbox burst dispatcher (`POST /v1/simulator/burst`), Circuit Breaker state stage transitions, telemetry bars, and clickable activity feed |
+
+### Workbench Screenshots
+
+| Overview & Endpoint Circuit Health | React Flow DAG Studio (`orders.ingest`) |
+| :---: | :---: |
+| ![Overview](./docs/assets/overview.png) | ![DAG Studio](./docs/assets/dag-studio.png) |
+| **Live Execution Trace Waterfall** | **Chaos Simulator & Circuit Telemetry** |
+| ![Trace Waterfall](./docs/assets/trace-waterfall.png) | ![Chaos Simulator](./docs/assets/chaos-simulator.png) |
 
 ---
 
@@ -145,3 +156,4 @@ RelayFlow splits cleanly across managed free/starter tiers:
 - Engineering Roadmap (`M01`–`M60`): [plan.md](./plan.md)
 - Benchmark Results & Scaling Notes: [benchmarks/RESULTS.md](./benchmarks/RESULTS.md)
 - Architecture Specification: [RelayFlow_Project_Specification.pdf](./RelayFlow_Project_Specification.pdf)
+
