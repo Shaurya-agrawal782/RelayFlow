@@ -9,11 +9,20 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ChaosBurstInput, TraceEvent } from '@relayflow/shared';
+import type {
+  AuthUserDto,
+  ChaosBurstInput,
+  LoginAuthInput,
+  RegisterAuthInput,
+  TraceEvent,
+  UserRole,
+} from '@relayflow/shared';
 import {
   ApiRequestError,
   DEFAULT_API_BASE_URL,
+  getStoredAuthToken,
   relayFlowApi,
+  setStoredAuthToken,
   type ChaosBurstLaunchResponse,
 } from './api-client';
 import {
@@ -37,6 +46,8 @@ interface ActionResult {
 interface RelayFlowStoreValue {
   backendStatus: BackendStatus;
   wsConnected: boolean;
+  authUser: AuthUserDto | null;
+  authLoading: boolean;
   workflows: WorkflowRecord[];
   runs: WorkflowRunRecord[];
   endpoints: EndpointHealthRecord[];
@@ -46,6 +57,10 @@ interface RelayFlowStoreValue {
   successRatePct: number;
   queueDepth: number;
   refreshAll: () => Promise<void>;
+  loginWithPassword: (input: LoginAuthInput) => Promise<AuthUserDto>;
+  registerAccount: (input: RegisterAuthInput) => Promise<AuthUserDto>;
+  switchDemoRole: (role: UserRole) => Promise<AuthUserDto>;
+  signOut: () => void;
   getWorkflow: (idOrSlug: string) => WorkflowRecord | undefined;
   fetchRunTrace: (runId: string) => Promise<WorkflowRunRecord | null>;
   saveWorkflow: (updated: WorkflowRecord) => Promise<ActionResult>;
@@ -75,6 +90,8 @@ const RelayFlowContext = createContext<RelayFlowStoreValue | null>(null);
 export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>('connecting');
   const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [authUser, setAuthUser] = useState<AuthUserDto | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
 
   const [workflows, setWorkflows] = useState<WorkflowRecord[]>(INITIAL_WORKFLOWS);
   const [runs, setRuns] = useState<WorkflowRunRecord[]>(INITIAL_RUNS);
@@ -111,6 +128,29 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       setLiveSuccessRatePct(null);
       setLiveQueueDepth(null);
     }
+  }, []);
+
+  useEffect(() => {
+    const token = getStoredAuthToken();
+    if (!token) {
+      setAuthLoading(false);
+      return;
+    }
+
+    relayFlowApi
+      .getMe()
+      .then((res) => {
+        setAuthUser(res.user);
+      })
+      .catch((err) => {
+        if (err instanceof ApiRequestError && err.statusCode === 401) {
+          setStoredAuthToken(null);
+          setAuthUser(null);
+        }
+      })
+      .finally(() => {
+        setAuthLoading(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -594,9 +634,41 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
         (r) => r.status === 'PENDING' || r.status === 'RUNNING' || r.status === 'RETRYING',
       ).length;
 
+    const loginWithPassword = async (input: LoginAuthInput): Promise<AuthUserDto> => {
+      const res = await relayFlowApi.login(input);
+      setStoredAuthToken(res.token);
+      setAuthUser(res.user);
+      void refreshAll();
+      return res.user;
+    };
+
+    const registerAccount = async (input: RegisterAuthInput): Promise<AuthUserDto> => {
+      const res = await relayFlowApi.register(input);
+      setStoredAuthToken(res.token);
+      setAuthUser(res.user);
+      void refreshAll();
+      return res.user;
+    };
+
+    const switchDemoRole = async (role: UserRole): Promise<AuthUserDto> => {
+      const res = await relayFlowApi.demoLogin(role);
+      setStoredAuthToken(res.token);
+      setAuthUser(res.user);
+      void refreshAll();
+      return res.user;
+    };
+
+    const signOut = () => {
+      setStoredAuthToken(null);
+      setAuthUser(null);
+      void refreshAll();
+    };
+
     return {
       backendStatus,
       wsConnected,
+      authUser,
+      authLoading,
       workflows,
       runs,
       endpoints,
@@ -606,6 +678,10 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
       successRatePct: liveSuccessRatePct ?? fallbackSuccessPct,
       queueDepth: computedQueueDepth,
       refreshAll,
+      loginWithPassword,
+      registerAccount,
+      switchDemoRole,
+      signOut,
       getWorkflow,
       fetchRunTrace,
       saveWorkflow,
@@ -619,6 +695,8 @@ export function RelayFlowProvider({ children }: { children: React.ReactNode }) {
   }, [
     backendStatus,
     wsConnected,
+    authUser,
+    authLoading,
     workflows,
     runs,
     endpoints,

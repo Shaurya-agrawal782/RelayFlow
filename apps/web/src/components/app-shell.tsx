@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Menu,
   Moon,
+  ShieldCheck,
   Sun,
   X,
   Zap,
@@ -27,7 +28,7 @@ interface AppShellProps {
 export function AppShell({ breadcrumbs, children }: AppShellProps) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
-  const { dlqJobs, backendStatus, wsConnected, refreshAll } = useRelayFlowStore();
+  const { dlqJobs, backendStatus, wsConnected, authUser, refreshAll } = useRelayFlowStore();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navItems = [
@@ -56,6 +57,12 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
       href: '/simulator',
       icon: Zap,
       active: pathname.startsWith('/simulator'),
+    },
+    {
+      label: 'Access & Tokens',
+      href: '/access',
+      icon: ShieldCheck,
+      active: pathname.startsWith('/access'),
     },
   ];
 
@@ -157,19 +164,38 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
           </nav>
         </div>
 
-        {/* Sandbox & Theme Footer */}
+        {/* Session Role & Theme Footer */}
         <div className="flex flex-col gap-2.5">
-          <div
-            className="flex items-center gap-2 rounded-[6px] border px-2.5 py-2 text-[12px] font-medium"
+          <Link
+            href="/access"
+            className="flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 text-[12px] font-medium transition-colors"
             style={{
               backgroundColor: 'var(--rf-subtle)',
               borderColor: 'var(--rf-line)',
               color: 'var(--rf-secondary)',
             }}
           >
-            <Box className="h-3.5 w-3.5 shrink-0" />
-            <span>Sandbox Mode</span>
-          </div>
+            <span className="flex min-w-0 items-center gap-2">
+              {authUser ? (
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--rf-green)' }} />
+              ) : (
+                <Box className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {authUser ? authUser.name : backendStatus === 'live' ? 'Guest Demo' : 'Sandbox Mode'}
+              </span>
+            </span>
+            <span
+              className="font-mono-num shrink-0 rounded-[4px] border px-1.5 py-0.5 text-[10px] leading-none"
+              style={{
+                backgroundColor: 'var(--rf-surface)',
+                borderColor: 'var(--rf-line)',
+                color: authUser ? 'var(--rf-ink)' : 'var(--rf-muted)',
+              }}
+            >
+              {authUser ? authUser.role : 'DEMO'}
+            </span>
+          </Link>
 
           <div
             className="grid grid-cols-2 rounded-[6px] border p-0.5 text-[12px] font-medium"
