@@ -14,6 +14,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
   HMAC_MASTER_SECRET: z
     .string()
     .min(32, 'HMAC_MASTER_SECRET must be at least 32 characters long'),
+  JWT_SECRET: z.string().min(32).optional(),
   RELAYFLOW_API_KEY: z.string().min(8, 'RELAYFLOW_API_KEY must be at least 8 characters long'),
   DEMO_MODE: z
     .enum(['true', 'false'])
