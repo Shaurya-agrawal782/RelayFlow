@@ -31,7 +31,7 @@
 | **Phase 6** | Distributed Worker Pool & Resilience Engine | `M40`–`M47` (8) | `[x] Done` | `feat(worker): add dag runner, rate limiter, cb & dlq` |
 | **Phase 7** | Real-Time Telemetry, WebSockets & Live UI Wiring | `M48`–`M52` (5) | `[x] Done` | `feat(telemetry): wire ws stream, chaos api & live frontend` |
 | **Phase 8** | Reconciliation, `k6` Load Tests & Hardening | `M53`–`M56` (4) | `[x] Done` | `perf(bench): add sweeper & verified k6 benchmarks` |
-| **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[~] In Progress (M57–M58 Done)` | `chore(release): ci/cd, readme & live deployment` |
+| **Phase 9** | GitHub CI/CD, Docs & Production Deployment | `M57`–`M60` (4) | `[~] M57–M59 Done · M60 Live Verified (GitHub Public/Pin remaining)` | `chore(release): ci/cd, readme & live deployment` |
 
 ---
 
@@ -216,9 +216,9 @@
   Automate `pnpm typecheck`, `pnpm lint`, Postgres 16 + Redis 7 service containers, Prisma migrations, Vitest unit & integration suites, and Next.js build check on every push/PR.
 - [x] **`M58` — Production Dockerfiles & Flagship `README.md`**  
   Create multi-stage Dockerfiles for `apps/api` and `apps/worker`; write an engineer-grade `README.md` with architecture diagram, local 1-command setup, demo screenshots/GIF, and verified `k6` metrics (zero clutter files!).
-- [ ] **`M59` — Cloud Production Deployment**  
-  Deploy `apps/web` to **Vercel**, `apps/api` + `apps/worker` to **Render / Fly.io**, PostgreSQL to **Neon / Supabase**, and Redis to **Upstash** with production environment variables & CORS locked down.
+- [x] **`M59` — Cloud Production Deployment**  
+  Deploy `apps/web` to **Vercel** (`https://relayflow-woad.vercel.app`), `apps/api` + `apps/worker` to **Render** (`https://relayflow-api-10eo.onrender.com`), PostgreSQL to **Supabase**, and Redis to **Redis Cloud** with production environment variables & CORS locked down.
 - [ ] **`M60` — Live Production Verification & GitHub Showcase Polish**  
-  Run live smoke tests on the deployed URL, execute a live Chaos Burst on production, confirm CI badge is green, set GitHub repo description/topics/live URL, and pin **RelayFlow** as #1 repository on `Shaurya-agrawal782`.
+  Live smoke tests (`scripts/smoke-prod.mjs`) and Chrome E2E verification on production passed (`orders.ingest` run + WS stream + Chaos burst); remaining manual GitHub steps: switch repo to **Public** (if private), confirm green Actions CI tab, set About description/topics/live URL, and pin **RelayFlow** as #1 repository on `Shaurya-agrawal782`.
 
 > **Phase 9 Gate:** Live demo URL + green GitHub Actions CI + verified tag `v1.0.0` → **Shipped.**

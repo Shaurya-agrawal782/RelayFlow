@@ -2,7 +2,8 @@
 
 > **Distributed Webhook & DAG Workflow Execution Engine** — Reliable event orchestration built with Fastify, BullMQ, Redis Lua scripting, PostgreSQL (Prisma), and Next.js + React Flow.
 
-**Live Workbench (Vercel):** [https://relayflow-woad.vercel.app](https://relayflow-woad.vercel.app) *(runs interactively with sandbox fallback when backend API is detached; connect [render.yaml](./render.yaml) + Neon + Upstash for live worker streaming)*
+**Live Workbench (Vercel):** [https://relayflow-woad.vercel.app](https://relayflow-woad.vercel.app)  
+**Live Engine API (Render Free + Supabase + Redis Cloud):** [https://relayflow-api-10eo.onrender.com/health](https://relayflow-api-10eo.onrender.com/health) *(first request after 15m idle wakes Render Free in ~30–60s)*
 
 [![RelayFlow CI](https://github.com/Shaurya-agrawal782/RelayFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/Shaurya-agrawal782/RelayFlow/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
@@ -113,7 +114,7 @@ pnpm dev
 ### Verification & Benchmarks
 
 ```bash
-# Typecheck, lint, build all workspaces, and run 9 Vitest unit + live integration suites (43 tests)
+# Typecheck, lint, build all workspaces, and run 9 Vitest unit + live integration suites (44 tests)
 pnpm build
 pnpm typecheck
 pnpm lint
@@ -129,8 +130,8 @@ node benchmarks/run-benchmarks.mjs
 
 RelayFlow splits cleanly across managed free/starter tiers:
 
-1. **PostgreSQL & Redis:** Provision PostgreSQL on **Neon / Supabase** (`DATABASE_URL`) and a TCP Redis instance with `noeviction` eviction policy on **Upstash / Redis Cloud / Render Key Value** (`REDIS_URL`).
-2. **Backend (`apps/api` + `apps/worker`):** Deploy via the root [`render.yaml`](./render.yaml) Blueprint (uses [`apps/api/Dockerfile`](./apps/api/Dockerfile) and [`apps/worker/Dockerfile`](./apps/worker/Dockerfile), runs `prisma migrate deploy`, and binds `PUBLIC_API_URL` & `CORS_ORIGIN`).
+1. **PostgreSQL & Redis:** Provision PostgreSQL on **Supabase / Neon** (`DATABASE_URL` — use the IPv4 Session Pooler on Supabase) and a TCP Redis instance on **Redis Cloud / Upstash / Render Key Value** (`REDIS_URL`).
+2. **Backend (`apps/api` + `apps/worker`):** Deploy via [`render.yaml`](./render.yaml) for multi-service Starter scaling (`apps/api/Dockerfile` + `apps/worker/Dockerfile`), or via [`render.free.yaml`](./render.free.yaml) / [`apps/api/Dockerfile.free`](./apps/api/Dockerfile.free) (`scripts/start-combined.mjs`) for single-container `$0/mo` Render Free hosting.
 3. **Frontend (`apps/web`):** Import the repository on **Vercel** with Root Directory set to `apps/web` ([`apps/web/vercel.json`](./apps/web/vercel.json) builds `@relayflow/shared` automatically) and set `NEXT_PUBLIC_API_URL` + `NEXT_PUBLIC_WS_URL` (`wss://...`).
 4. **Post-Deploy Verification:**
    ```bash
