@@ -1,25 +1,28 @@
-import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ApiEnv } from '@relayflow/shared';
+import { AuthRejectionError, resolveAuthContext } from '../plugins/auth.js';
 import type { TelemetryHub } from '../telemetry/pubsub.js';
 
-function isAuthorizedWsRequest(request: FastifyRequest, env: ApiEnv): boolean {
-  const query = (request.query ?? {}) as Record<string, unknown>;
-  const headerKey = request.headers['x-api-key'];
-  const token =
-    typeof headerKey === 'string' && headerKey.trim().length > 0
-      ? headerKey.trim()
-      : typeof query.token === 'string' && query.token.trim().length > 0
-        ? query.token.trim()
-        : undefined;
-
-  if (token) {
-    const a = Buffer.from(token, 'utf8');
-    const b = Buffer.from(env.RELAYFLOW_API_KEY, 'utf8');
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+async function authorizeWsUpgrade(request: FastifyRequest, env: ApiEnv): Promise<{ status: number; code: string; message: string } | null> {
+  try {
+    const ctx = await resolveAuthContext(request, env, {
+      allowGuestDemo: true,
+      allowQueryToken: true,
+    });
+    if (!ctx.scopes.includes('runs:read')) {
+      return {
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Insufficient permissions: missing required scope "runs:read" for telemetry stream.',
+      };
+    }
+    return null;
+  } catch (err) {
+    if (err instanceof AuthRejectionError) {
+      return { status: err.statusCode, code: err.code, message: err.message };
+    }
+    throw err;
   }
-
-  return env.DEMO_MODE;
 }
 
 /**
@@ -37,8 +40,12 @@ export async function registerStreamRoutes(
     {
       websocket: true,
       preValidation: async (request, reply) => {
-        if (!isAuthorizedWsRequest(request, options.env)) {
-          return reply.status(401).send({ error: 'UNAUTHORIZED', message: 'Invalid WebSocket token' });
+        const rejection = await authorizeWsUpgrade(request, options.env);
+        if (rejection) {
+          return reply.status(rejection.status).send({
+            error: rejection.code,
+            message: rejection.message,
+          });
         }
       },
     },
@@ -52,8 +59,12 @@ export async function registerStreamRoutes(
     {
       websocket: true,
       preValidation: async (request, reply) => {
-        if (!isAuthorizedWsRequest(request, options.env)) {
-          return reply.status(401).send({ error: 'UNAUTHORIZED', message: 'Invalid WebSocket token' });
+        const rejection = await authorizeWsUpgrade(request, options.env);
+        if (rejection) {
+          return reply.status(rejection.status).send({
+            error: rejection.code,
+            message: rejection.message,
+          });
         }
       },
     },

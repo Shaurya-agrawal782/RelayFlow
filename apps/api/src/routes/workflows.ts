@@ -97,9 +97,11 @@ function serializeWorkflow(wf: {
 
 export async function registerWorkflowRoutes(
   app: FastifyInstance,
-  options: { env: ApiEnv; authPreHandler: AuthPreHandler },
+  options: { env: ApiEnv; authPreHandler: AuthPreHandler; readPreHandler?: AuthPreHandler },
 ): Promise<void> {
-  app.get('/v1/workflows', async () => {
+  const readOpts = options.readPreHandler ? { preHandler: options.readPreHandler } : {};
+
+  app.get('/v1/workflows', readOpts, async () => {
     const workflows = await prisma.workflow.findMany({
       include: { nodes: true, edges: true },
       orderBy: { updatedAt: 'desc' },
@@ -109,6 +111,7 @@ export async function registerWorkflowRoutes(
 
   app.get<{ Params: { idOrSlug: string } }>(
     '/v1/workflows/:idOrSlug',
+    readOpts,
     async (request, reply) => {
       const { idOrSlug } = request.params;
       const wf = await prisma.workflow.findFirst({

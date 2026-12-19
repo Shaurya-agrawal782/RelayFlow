@@ -5,8 +5,9 @@ import { Prisma, prisma } from '@relayflow/db';
 import { parseApiEnv, type ApiEnv } from '@relayflow/shared';
 import { SsrfBlockedError } from '@relayflow/shared/security';
 import { ZodError } from 'zod';
-import { createAuthPreHandler } from './plugins/auth.js';
+import { createAuthGuards } from './plugins/auth.js';
 import { createQueueRuntime, type QueueRuntime } from './queue/producer.js';
+import { registerAuthRoutes } from './routes/auth.js';
 import { registerDlqRoutes } from './routes/dlq.js';
 import { registerIngestRoutes } from './routes/ingest.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
@@ -14,6 +15,7 @@ import { registerMockSinkRoutes } from './routes/mock-sink.js';
 import { registerRunRoutes } from './routes/runs.js';
 import { registerSimulatorRoutes } from './routes/simulator.js';
 import { registerStreamRoutes } from './routes/stream.js';
+import { registerTokenRoutes } from './routes/tokens.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
 import { createTelemetryHub, type TelemetryHub } from './telemetry/pubsub.js';
 
@@ -64,7 +66,7 @@ export async function buildApiServer(
   const queueRuntime = createQueueRuntime(env.REDIS_URL, options.queueName);
   const telemetryHub = createTelemetryHub(env.REDIS_URL);
   await telemetryHub.waitUntilReady();
-  const authPreHandler = createAuthPreHandler(env);
+  const authGuards = createAuthGuards(env);
 
   app.setErrorHandler((err, _request, reply) => {
     if (err instanceof ZodError) {
@@ -125,12 +127,32 @@ export async function buildApiServer(
     }
   });
 
-  await registerWorkflowRoutes(app, { env, authPreHandler });
-  await registerIngestRoutes(app, { queueRuntime, authPreHandler });
-  await registerDlqRoutes(app, { queueRuntime, authPreHandler });
-  await registerRunRoutes(app, { queueRuntime });
+  const requireRead = authGuards.requireScope('runs:read');
+
+  await registerAuthRoutes(app, { env });
+  await registerTokenRoutes(app, {
+    requireTokenManager: authGuards.requireScope('tokens:manage', { allowGuestDemo: false }),
+  });
+  await registerWorkflowRoutes(app, {
+    env,
+    authPreHandler: authGuards.requireScope('workflows:write'),
+    readPreHandler: requireRead,
+  });
+  await registerIngestRoutes(app, {
+    queueRuntime,
+    authPreHandler: authGuards.requireScope('ingest:write'),
+  });
+  await registerDlqRoutes(app, {
+    queueRuntime,
+    authPreHandler: authGuards.requireScope('dlq:replay'),
+  });
+  await registerRunRoutes(app, { queueRuntime, authPreHandler: requireRead });
   await registerMetricsRoutes(app, { queueRuntime });
-  await registerSimulatorRoutes(app, { env, queueRuntime, authPreHandler });
+  await registerSimulatorRoutes(app, {
+    env,
+    queueRuntime,
+    authPreHandler: authGuards.requireScope('ingest:write'),
+  });
   await registerStreamRoutes(app, { env, telemetryHub });
   await registerMockSinkRoutes(app, { env });
 

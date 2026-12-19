@@ -9,6 +9,7 @@ import {
   type TraceAttemptSpanDto,
   type WorkflowRunDto,
 } from '@relayflow/shared';
+import type { AuthPreHandler } from '../plugins/auth.js';
 import type { QueueRuntime } from '../queue/producer.js';
 
 function stringHeaders(raw: unknown): Record<string, string> | undefined {
@@ -181,11 +182,13 @@ function serializeWorkflowRun(run: {
 
 export async function registerRunRoutes(
   app: FastifyInstance,
-  options: { queueRuntime: QueueRuntime },
+  options: { queueRuntime: QueueRuntime; authPreHandler?: AuthPreHandler },
 ): Promise<void> {
+  const readOpts = options.authPreHandler ? { preHandler: options.authPreHandler } : {};
+
   app.get<{
     Querystring: { status?: string; workflowSlug?: string; q?: string; limit?: string };
-  }>('/v1/runs', async (request) => {
+  }>('/v1/runs', readOpts, async (request) => {
     const limit = Math.min(200, Math.max(1, Number(request.query.limit ?? 50) || 50));
     const statusParam = request.query.status?.toUpperCase();
     const validStatus = RUN_STATUSES.find((s) => s === statusParam);
@@ -252,6 +255,7 @@ export async function registerRunRoutes(
 
   app.get<{ Params: { runId: string } }>(
     '/v1/runs/:runId/trace',
+    readOpts,
     async (request, reply) => {
       const { runId } = request.params;
       const run = await prisma.workflowRun.findUnique({
@@ -275,6 +279,7 @@ export async function registerRunRoutes(
 
   app.get<{ Querystring: { includeReplayed?: string } }>(
     '/v1/dlq',
+    readOpts,
     async (request) => {
       const includeReplayed = request.query.includeReplayed === 'true';
       const rows = await prisma.deadLetterJob.findMany({
@@ -327,7 +332,7 @@ export async function registerRunRoutes(
     },
   );
 
-  app.get('/v1/endpoints/health', async () => {
+  app.get('/v1/endpoints/health', readOpts, async () => {
     const rows = await prisma.endpointHealth.findMany({
       orderBy: { targetHost: 'asc' },
     });
