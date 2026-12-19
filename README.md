@@ -44,7 +44,7 @@ flowchart LR
 - **Per-Host Sliding-Window Circuit Breaker (`CLOSED → OPEN → HALF_OPEN`):** Tracks recent HTTP `5xx` / timeout rates in Redis sorted sets synced to PostgreSQL `endpoint_health`, failing fast while `OPEN` and coordinating a single atomic `SET NX PX` recovery probe when cooldown elapses.
 - **Exponential Backoff with Full Jitter & Audit Trace:** Every execution records `StepAttempt` rows (`httpStatus`, `latencyMs`, redacted headers, response snippet, `nextRetryAt`) and schedules randomized Full Jitter retries (`min(cap, base * 2^(attempt-1))`).
 - **DLQ Capture & Strict Partial Replay (`POST /v1/dlq/:id/replay`):** Exhausted runs store an execution snapshot in `dead_letter_jobs` and allow payload/header overrides that resume strictly from `failedNodeKey` (`getReachableNodeIds`), never re-executing completed upstream nodes.
-- **Defense-in-Depth Security:** Blocks private IPv4/IPv6 (`10.0.0.0/8`, `127.0.0.0/8`, `169.254.169.254`, `fc00::/7`, `fe80::/10`, `2002::/16` 6to4, `::ffff:127.0.0.1`), trailing FQDN dots (`localhost.`), DNS rebinding, and HTTP `301/302/307/308` redirect SSRF (`redirect: 'manual'`); signs outbound webhooks with `X-RelayFlow-Sig: t=<ts>,v1=<hmac_sha256>` (`crypto.timingSafeEqual`); redacts auth/secret headers in server logs and DB traces.
+- **Defense-in-Depth Security, RBAC & Scoped API Tokens:** Authenticates users via per-user salted `scrypt` password hashing (`POST /v1/auth/register|login`), signed `HS256` JWT sessions (`GET /v1/auth/me`), and **SHA-256 hashed scoped API access tokens** (`rf_tok_*` via `/v1/tokens` with `runs:read`, `ingest:write`, `workflows:write`, `dlq:replay`, `tokens:manage` scopes) enforced by role-based guards (`ADMIN`, `OPERATOR`, `VIEWER` returning `401`/`403`), alongside zero-friction guest demo mode (`DEMO_MODE=true`). Outbound webhooks block private IPv4/IPv6/metadata/DNS-rebinding/redirect SSRF (`redirect: 'manual'`), sign payloads with `X-RelayFlow-Sig: t=<ts>,v1=<hmac_sha256>` (`crypto.timingSafeEqual`), and redact auth headers in logs/traces.
 - **Stuck-Run Reconciliation Sweeper:** Distributed Redis NX-locked sweeper detects stale `PENDING`/`RUNNING`/`RETRYING` runs past lease timeout (e.g., after abrupt Redis restarts) and recovers lost DAG frontier steps or finalizes completed runs safely.
 
 ---
@@ -73,6 +73,7 @@ Measured on local Docker Compose ([`benchmarks/docker-compose.yml`](./benchmarks
 | **`/runs` & `/runs/[runId]`** | Searchable live runs feed + real-time Trace Waterfall (`STEP` + dashed `BACKOFF` spans) and Attempt Inspector (HMAC headers, JSON payloads, responses) |
 | **`/dlq` Dead Letter Queue** | Failed run queue with side-by-side Original vs Candidate JSON diff editor and partial replay strictly from `failedNodeKey` |
 | **`/simulator` Chaos Simulator** | Live sandbox burst dispatcher (`POST /v1/simulator/burst`), Circuit Breaker state stage transitions, telemetry bars, and clickable activity feed |
+| **`/access` Access & Tokens** | Password auth (`scrypt` + `HS256` JWT), 1-click demo role switcher (`ADMIN` / `OPERATOR` / `VIEWER`), live RBAC probe (`401`/`403`), and scoped `rf_tok_*` token manager |
 
 ### Workbench Screenshots
 
@@ -125,7 +126,7 @@ pnpm dev
 ### Verification & Benchmarks
 
 ```bash
-# Typecheck, lint, build all workspaces, and run 9 Vitest unit + live integration suites (44 tests)
+# Typecheck, lint, build all workspaces, and run 11 Vitest unit + live integration suites (51 tests)
 pnpm build
 pnpm typecheck
 pnpm lint
