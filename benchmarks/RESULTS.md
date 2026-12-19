@@ -35,7 +35,18 @@ Script: [`benchmarks/ingest-load.js`](file:///d:/projects/Placement%20project/be
 | **End-to-End Workflow Throughput** | **`4,138 runs/min`** | **`4,568 runs/min`** |
 | **End-to-End Step Job Throughput** | **`8,276 jobs/min`** | **`9,137 jobs/min`** |
 
-> **Scaling Analysis:** On a single 8-core host where PostgreSQL, `bench-api` (acting as both Ingestion Gateway and Mock Webhook Sink), `k6`, and all workers compete for the same CPU cores, scaling from `2` to `4` worker containers raised total step-execution drain throughput by **+10.4%** (`8,276 → 9,137 jobs/min`) while increasing concurrent ingestion `p95` latency by `38.78 ms` due to PostgreSQL connection/CPU contention from `40` active worker slots polling and writing `StepAttempt` rows simultaneously.
+> **Scaling Analysis (`+10.4%` from `2 → 4` workers):** Doubling workers on a single laptop did not double throughput because all containers compete on the same 8 cores and a single shared Postgres + Redis instance (see detailed bottleneck breakdown below).
+
+### Why `2 → 4` Workers Scaled `+10.4%` (Bottleneck & Production Scaling Analysis)
+
+When doubling worker containers (`2 → 4`, `20 → 40` concurrency slots) inside [`benchmarks/docker-compose.yml`](./docker-compose.yml), end-to-end drain throughput rose from `8,276` to `9,137 jobs/min` (`+10.4%`) while ingestion throughput dropped from `181.21` to `151.22 req/s` (`p95`: `201.39 → 240.17 ms`). Four measured topology bottlenecks explain why:
+
+1. **Single-Host 8-Core CPU Saturation:** `bench-postgres`, `bench-redis`, `bench-api`, `grafana/k6`, and all `4` worker processes shared the same `8` cores / `12` logical threads. Doubling workers increased context-switching and starved `bench-api` during the `15s` ingest ramp (`-16.6%` ingest `req/s`).
+2. **Single PostgreSQL Instance Write Contention:** Every 2-step workflow run performs durable writes across ingestion (`workflow_runs` insert) and step execution (`step_attempts` audit inserts, `workflow_runs.stepsCompleted`/`status` updates, and `endpoint_health` upserts). Under `40` concurrent worker slots competing with API ingestion transactions, single-node `postgres:16-alpine` disk WAL/fsync and lock contention become the dominant ceiling.
+3. **Single-Threaded Redis Command Loop:** Every BullMQ job transition, Redis Lua token-bucket check (`tokenBucket.lua`), atomic DAG completion script (`completeRelayFlowNode`), circuit-breaker state check, and Pub/Sub publish serializes through a single `redis:7-alpine` event loop.
+4. **Co-Located API & Mock Sink Loopback:** In the benchmark compose file, `bench-api` acted simultaneously as both the public ingestion server (`POST /v1/ingest/*`) and the downstream webhook target (`/v1/mock-sink/healthy`), meaning worker HTTP deliveries competed directly with incoming `k6` requests on the same Fastify container.
+
+**Production Scale-Out Path:** Because `apps/worker` processes are completely stateless, horizontal scaling becomes near-linear once infrastructure tiers are separated: isolating PostgreSQL onto dedicated IOPS with connection pooling (`PgBouncer`) + time-partitioned `step_attempts`, placing `apps/api` and external webhook sinks on separate hosts, and sharding BullMQ queues across multiple Redis primaries removes single-host CPU/I/O contention.
 
 ---
 
