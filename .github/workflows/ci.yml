@@ -74,6 +74,7 @@ jobs:
 
       - name: Generate Prisma client, migrate & seed database
         run: |
+          pnpm --filter @relayflow/shared build
           pnpm --filter @relayflow/db generate
           pnpm --filter @relayflow/db exec prisma migrate deploy
           pnpm db:seed

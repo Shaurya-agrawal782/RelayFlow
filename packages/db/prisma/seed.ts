@@ -1,4 +1,5 @@
 import './load-env.js';
+import { hashPassword } from '@relayflow/shared/security';
 import { prisma, disconnectDb } from '../src/index.js';
 
 const mockSinkBaseUrl = (
@@ -206,7 +207,45 @@ async function seed() {
     });
   }
 
-  console.log('Seed completed cleanly: workflows and endpoint health initialized.');
+  if (process.env.DEMO_MODE !== 'false') {
+    const demoUsers = [
+      {
+        email: 'admin@relayflow.dev',
+        name: 'RelayFlow Admin',
+        role: 'ADMIN' as const,
+        password: process.env.DEMO_ADMIN_PASSWORD || 'RelayFlow#Admin2026',
+      },
+      {
+        email: 'operator@relayflow.dev',
+        name: 'RelayFlow Operator',
+        role: 'OPERATOR' as const,
+        password: process.env.DEMO_OPERATOR_PASSWORD || 'RelayFlow#Op2026',
+      },
+      {
+        email: 'viewer@relayflow.dev',
+        name: 'RelayFlow Viewer',
+        role: 'VIEWER' as const,
+        password: process.env.DEMO_VIEWER_PASSWORD || 'RelayFlow#View2026',
+      },
+    ];
+
+    for (const account of demoUsers) {
+      const existingUser = await prisma.user.findUnique({ where: { email: account.email } });
+      if (!existingUser) {
+        const passwordHash = await hashPassword(account.password);
+        await prisma.user.create({
+          data: {
+            email: account.email,
+            name: account.name,
+            role: account.role,
+            passwordHash,
+          },
+        });
+      }
+    }
+  }
+
+  console.log('Seed completed cleanly: workflows, endpoint health, and demo users initialized.');
 }
 
 seed()

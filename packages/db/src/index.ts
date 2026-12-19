@@ -27,8 +27,11 @@ export type {
   StepAttempt,
   EndpointHealth,
   DeadLetterJob,
+  User,
+  ApiToken,
   WorkflowNodeType,
   RunStatus,
   AttemptStatus,
   CircuitState,
+  UserRole,
 } from '@prisma/client';
